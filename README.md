@@ -26,13 +26,15 @@ It grows with my learning path (Ada Tech School — DevOps / Operations & Securi
 
 | Phase | Topic | Main tools |
 |---|---|---|
-| 1 | Containers | Docker, Docker Compose, Nginx reverse proxy |
+| 1 | Containers | Docker, Docker Compose, Nginx reverse proxy, a hardened VPS with its own domain and HTTPS |
 | 2 | CI/CD | GitHub Actions |
-| 3 | Observability | Uptime Kuma, Prometheus, Grafana |
+| 3 | Observability | Uptime Kuma, Prometheus, Grafana, Loki, Alloy, alerts |
 | 4 | DevSecOps | Trivy, secrets management, signed images |
 | 5 | Cloud | AWS, Terraform |
 | 6 | Orchestration | Kubernetes, GitOps |
 | 7 | Chaos days | Planned failures and public incident reports |
+
+Observability starts early: Uptime Kuma runs from phase 1, and Prometheus, Grafana, Loki and Alloy join the VPS right after FinancePilot, before phase 3 adds dashboards and alerts.
 
 ## Services
 
@@ -40,7 +42,9 @@ It grows with my learning path (Ada Tech School — DevOps / Operations & Securi
 |---|---|---|
 | Nginx | Reverse proxy: the single entry point, forwards requests to each service | ✅ Running locally |
 | Uptime Kuma | Availability monitoring and alerts — monitoring comes before applications | ✅ Running locally (behind Nginx) |
-| Conservatoire polyglotte | My multi-language application | ⏳ Planned |
+| FinancePilot | My CDA project, a personal finance app (Angular, NestJS, PostgreSQL), deployed automatically by GitHub Actions ([ADR-0004](docs/adr/0004-orchestra-hosts-financepilot.md)) | ⏳ Planned (December 2026) |
+| Observability | Prometheus (metrics), Loki and Alloy (logs), Grafana (dashboards), bound to `127.0.0.1` | ⏳ Planned (January 2027) |
+| Conservatoire polyglotte | My multi-language application ([polyglotte](https://github.com/victormetral/polyglotte)) | ⏳ Planned |
 
 ## Quick start
 
@@ -60,6 +64,8 @@ Every important technical choice is recorded as an **Architecture Decision Recor
 
 - [ADR-0001 — Name, scope and first service](docs/adr/0001-name-scope-first-service.md)
 - [ADR-0002 — Reverse proxy: Nginx](docs/adr/0002-reverse-proxy-nginx.md)
+- [ADR-0003 — Hosting: OVHcloud VPS-1](docs/adr/0003-hosting-ovhcloud-vps.md)
+- [ADR-0004 — Orchestra hosts FinancePilot, deployed by a restricted user](docs/adr/0004-orchestra-hosts-financepilot.md)
 
 ## Progress log
 
@@ -68,8 +74,10 @@ See [JOURNAL.md](JOURNAL.md) — one line per working session.
 ## Working rules
 
 - Small steps: about **30 minutes a day**, one brick per session.
-- Everything is **versioned and documented**: one branch per work block, a commit and a push every day, one pull request per finished block.
+- Everything is **versioned and documented**: one branch and one pull request per task, a commit and a push after each finished brick, merged within one or two days.
 - **Security first**: no secrets in Git, no disabled TLS checks, least privilege.
+- **Pinned versions**: Docker images pinned to a version (never `latest`), GitHub Actions pinned to a full commit SHA.
+- **Nothing private on the internet**: admin services (Grafana, Prometheus, databases) listen on `127.0.0.1` only.
 
 ---
 
