@@ -1,3 +1,5 @@
+**English** · [Français](0003-hosting-ovhcloud-vps.fr.md)
+
 # ADR-0003 — Hosting: OVHcloud VPS-1
 
 - **Date:** 2026-11-22

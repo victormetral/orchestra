@@ -1,3 +1,5 @@
+**English** · [Français](JOURNAL.fr.md)
+
 # Journal
 
 One line per working session.

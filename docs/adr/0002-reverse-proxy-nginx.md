@@ -1,3 +1,5 @@
+**English** · [Français](0002-reverse-proxy-nginx.fr.md)
+
 # ADR-0002 — Reverse proxy: Nginx
 
 - **Date:** 2026-10-25
