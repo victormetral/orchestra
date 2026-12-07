@@ -19,7 +19,7 @@ It grows with my learning path (Ada Tech School — DevOps / Operations & Securi
 |---|---|---|---|
 | 1 | **Local** (macOS, Docker Desktop) | Build and test the stack safely, at no cost | 🔵 In progress |
 | — | **Linux lab** (Debian 13 VM in UTM, reached over SSH) | Rehearse server administration before the VPS | ✅ Ready |
-| 2 | **VPS** (rented Linux server) | Real domain, HTTPS, SSH, server hardening | ⏳ Planned |
+| 2 | **VPS** (OVHcloud VPS-1, Debian 13) | Real domain ([DNS](docs/dns.md)), HTTPS, SSH, server hardening | 🔵 In progress |
 | 3 | **AWS** | Infrastructure as Code with Terraform, budget alerts | ⏳ Planned |
 
 ## Roadmap
