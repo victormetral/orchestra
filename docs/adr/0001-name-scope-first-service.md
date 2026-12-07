@@ -1,3 +1,5 @@
+**English** · [Français](0001-name-scope-first-service.fr.md)
+
 # ADR-0001 — Name, scope and first service
 
 - **Date:** 2026-10-20

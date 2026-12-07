@@ -1,3 +1,5 @@
+**English** · [Français](0004-orchestra-hosts-financepilot.fr.md)
+
 # ADR-0004 — Orchestra hosts FinancePilot, deployed by a restricted user
 
 - **Date:** 2026-11-22

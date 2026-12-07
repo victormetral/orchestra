@@ -1,3 +1,5 @@
+**English** · [Français](README.fr.md)
+
 # 🎼 Orchestra
 
 **My personal production platform** — a small cloud I build, run and secure myself, step by step, to host and monitor my own applications.
@@ -56,11 +58,11 @@ cd orchestra
 docker compose up -d
 ```
 
-Then open http://localhost:8080. Only Nginx is published, and only on `127.0.0.1`: Uptime Kuma is reachable through the reverse proxy, never directly.
+Then open <http://localhost:8080>. Only Nginx is published, and only on `127.0.0.1`: Uptime Kuma is reachable through the reverse proxy, never directly.
 
 ## Decisions
 
-Every important technical choice is recorded as an **Architecture Decision Record (ADR)**:
+Every important technical choice is recorded as an **Architecture Decision Record (ADR)** — [full list](docs/adr/README.md):
 
 - [ADR-0001 — Name, scope and first service](docs/adr/0001-name-scope-first-service.md)
 - [ADR-0002 — Reverse proxy: Nginx](docs/adr/0002-reverse-proxy-nginx.md)
@@ -78,6 +80,7 @@ See [JOURNAL.md](JOURNAL.md) — one line per working session.
 - **Security first**: no secrets in Git, no disabled TLS checks, least privilege.
 - **Pinned versions**: Docker images pinned to a version (never `latest`), GitHub Actions pinned to a full commit SHA.
 - **Nothing private on the internet**: admin services (Grafana, Prometheus, databases) listen on `127.0.0.1` only.
+- **Two languages**: every Markdown file exists in English and French (`.fr.md`).
 
 ---
 
