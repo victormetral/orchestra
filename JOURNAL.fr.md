@@ -14,3 +14,7 @@ Une ligne par séance de travail.
 - 2026-11-21 — Docker Engine 29.10 et Compose v5.8 installés sur le VPS depuis le dépôt apt officiel de Docker ; test hello-world réussi.
 - 2026-11-22 — ADR-0003 (hébergement : OVHcloud VPS-1) et un modèle de pull request.
 - 2026-11-23 — ADR-0004 : Orchestra héberge FinancePilot, déployé par un utilisateur restreint (clé SSH limitée à un seul script), avec un schéma de déploiement Mermaid.
+- 2026-12-04 — Snapshot OVHcloud du serveur durci (`socle-durci-2026-12-04`), pris depuis la console ; aucun redémarrage.
+- 2026-12-05 — Noyau 6.12.118 activé par un redémarrage contrôlé (en attente depuis le 2026-11-23) ; l'enregistrement A de `victormetral.dev` pointe vers le VPS.
+- 2026-12-07 — DNS terminé (AAAA, `www` en CNAME) et documenté ; README mis à jour ; chaque fichier Markdown en anglais et en français.
+- 2026-12-08 — Redémarrage automatique à 04:00 UTC quand une mise à jour l'exige (ADR-0005), vérifié avec `apt-config dump` ; premier runbook du VPS.

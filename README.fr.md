@@ -68,6 +68,9 @@ Chaque choix technique important est consigné dans un **ADR** (*Architecture De
 - [ADR-0002 — Reverse proxy : Nginx](docs/adr/0002-reverse-proxy-nginx.fr.md)
 - [ADR-0003 — Hébergement : OVHcloud VPS-1](docs/adr/0003-hosting-ovhcloud-vps.fr.md)
 - [ADR-0004 — Orchestra héberge FinancePilot, déployé par un utilisateur restreint](docs/adr/0004-orchestra-hosts-financepilot.fr.md)
+- [ADR-0005 — Redémarrage automatique après les mises à jour qui l'exigent](docs/adr/0005-automatic-reboot.fr.md)
+
+Chaque commande tapée sur le serveur est gardée dans un **runbook** (fiche d'exploitation), pour pouvoir reconstruire le VPS sans aide : [runbook du VPS](docs/runbooks/vps.fr.md).
 
 ## Journal de bord
 

@@ -11,3 +11,4 @@ Une fiche ne se réécrit jamais : quand une décision change, une nouvelle fich
 | 0002 | [Reverse proxy : Nginx](0002-reverse-proxy-nginx.fr.md) | Acceptée | 2026-10-25 |
 | 0003 | [Hébergement : OVHcloud VPS-1](0003-hosting-ovhcloud-vps.fr.md) | Acceptée | 2026-11-22 |
 | 0004 | [Orchestra héberge FinancePilot, déployé par un utilisateur restreint](0004-orchestra-hosts-financepilot.fr.md) | Acceptée | 2026-11-22 |
+| 0005 | [Redémarrage automatique après les mises à jour qui l'exigent](0005-automatic-reboot.fr.md) | Acceptée | 2026-12-08 |
