@@ -68,6 +68,9 @@ Every important technical choice is recorded as an **Architecture Decision Recor
 - [ADR-0002 — Reverse proxy: Nginx](docs/adr/0002-reverse-proxy-nginx.md)
 - [ADR-0003 — Hosting: OVHcloud VPS-1](docs/adr/0003-hosting-ovhcloud-vps.md)
 - [ADR-0004 — Orchestra hosts FinancePilot, deployed by a restricted user](docs/adr/0004-orchestra-hosts-financepilot.md)
+- [ADR-0005 — Automatic reboot after updates that need it](docs/adr/0005-automatic-reboot.md)
+
+Every command typed on the server is kept in a **runbook**, so the VPS can be rebuilt without help: [VPS runbook](docs/runbooks/vps.md).
 
 ## Progress log
 
