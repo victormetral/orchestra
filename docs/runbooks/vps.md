@@ -115,6 +115,34 @@ Expected: the newest kernel, `No such file or directory` for the flag (`/var/run
 
 Records and checks: [docs/dns.md](../dns.md).
 
+### 5.1 Add a subdomain that points to the VPS
+
+Done for `financepilot` on 2026-12-08. Nothing is typed on the VPS.
+
+OVHcloud console (labels are in French):
+
+1. "Domaines & DNS" → `victormetral.dev` → tab "Zone DNS".
+2. "+ Créer un enregistrement" → "Mode simple" → type "A", sub-domain `financepilot`, target `159.173.142.72`, TTL "Par défaut".
+3. Check the preview (`financepilot.victormetral.dev. IN A 159.173.142.72`), then "Ajouter".
+4. Same again with type "AAAA" and target `2001:41d0:305:2100::1:9c19` (paste it, never type it).
+5. Check: the record count under the table grows by two.
+
+Mac — check (replace `financepilot` with the new name):
+
+```bash
+dig +short financepilot.victormetral.dev A @dns17.ovh.net
+echo "--- test 2 ---"
+dig +short financepilot.victormetral.dev AAAA @dns17.ovh.net
+echo "--- test 3 ---"
+dig +short financepilot.victormetral.dev @1.1.1.1
+```
+
+Expected: the IPv4 address, the IPv6 address, then the IPv4 address again from a public resolver.
+If the last answer is empty, someone asked for the name before it existed: wait 60 seconds (negative cache) and run it again.
+
+Never use a CNAME for a name that will also carry TXT records (e-mail services ask for them).
+Never click "Restaurer" in the zone history: it brings back an older zone and removes the newer records.
+
 ## To be written (backfill of earlier work)
 
 Read-only commands will first record the real configuration, then each part gets its section:

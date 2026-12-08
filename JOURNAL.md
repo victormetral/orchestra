@@ -17,4 +17,4 @@ One line per working session.
 - 2026-12-04 — OVHcloud snapshot of the hardened server (`socle-durci-2026-12-04`), taken from the console; no reboot.
 - 2026-12-05 — Kernel 6.12.118 activated by a controlled reboot (pending since 2026-11-23); `victormetral.dev` A record points to the VPS.
 - 2026-12-07 — DNS completed (AAAA, `www` as a CNAME) and documented; README brought up to date; every Markdown file in English and French.
-- 2026-12-08 — Automatic reboot at 04:00 UTC when an update needs it (ADR-0005), checked with `apt-config dump`; first VPS runbook.
+- 2026-12-08 — Automatic reboot at 04:00 UTC when an update needs it (ADR-0005), checked with `apt-config dump`; first VPS runbook; `financepilot.victormetral.dev` points to the VPS (A + AAAA).

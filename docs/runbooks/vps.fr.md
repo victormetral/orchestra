@@ -115,6 +115,34 @@ Attendu : le noyau le plus récent, `No such file or directory` pour le drapeau 
 
 Enregistrements et vérifications : [docs/dns.fr.md](../dns.fr.md).
 
+### 5.1 Ajouter un sous-domaine qui pointe vers le VPS
+
+Fait pour `financepilot` le 2026-12-08. Rien n'est tapé sur le VPS.
+
+Console OVHcloud :
+
+1. "Domaines & DNS" → `victormetral.dev` → onglet "Zone DNS".
+2. "+ Créer un enregistrement" → "Mode simple" → type "A", sous-domaine `financepilot`, cible `159.173.142.72`, TTL "Par défaut".
+3. Vérifier l'aperçu (`financepilot.victormetral.dev. IN A 159.173.142.72`), puis "Ajouter".
+4. Recommencer avec le type "AAAA" et la cible `2001:41d0:305:2100::1:9c19` (la coller, ne jamais la taper).
+5. Vérification : le compteur sous le tableau augmente de deux.
+
+Mac — vérifier (remplacer `financepilot` par le nouveau nom) :
+
+```bash
+dig +short financepilot.victormetral.dev A @dns17.ovh.net
+echo "--- test 2 ---"
+dig +short financepilot.victormetral.dev AAAA @dns17.ovh.net
+echo "--- test 3 ---"
+dig +short financepilot.victormetral.dev @1.1.1.1
+```
+
+Attendu : l'adresse IPv4, l'adresse IPv6, puis de nouveau l'adresse IPv4 vue par un résolveur public.
+Si la dernière réponse est vide, quelqu'un a demandé le nom avant sa création : attendre 60 secondes (cache négatif) et relancer.
+
+Jamais de CNAME pour un nom qui portera aussi des enregistrements TXT (les services d'e-mail en demandent).
+Ne jamais cliquer sur "Restaurer" dans l'historique de zone : cela ramène une ancienne zone et supprime les enregistrements plus récents.
+
 ## À écrire (rattrapage du travail déjà fait)
 
 Des commandes en lecture seule relèveront d'abord la configuration réelle, puis chaque partie aura sa section :
