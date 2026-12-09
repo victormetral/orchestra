@@ -3,7 +3,7 @@
 # Runbook — Mac (MacBook Air, macOS)
 
 My workstation for Orchestra: the tools, the Git and SSH settings, and the local stack.
-With this page, a new Mac is ready to work on Orchestra in one session. Server runbook: [VPS](vps.md).
+With this page, a new Mac is ready to work on Orchestra in one session. Other runbooks: [VPS](vps.md) · [debian-lab](debian-lab.md).
 
 ```mermaid
 flowchart LR
