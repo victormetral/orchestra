@@ -16,6 +16,7 @@ flowchart LR
 
 - **Where:** "Mac" means my Terminal tab for orchestra; "VPS" means after `ssh orchestra-vps`.
 - **Wait for the prompt** `[PROD] debian@vps-7307ed5b:~$` before pasting anything on the VPS: a line pasted too early is lost, or runs on the Mac.
+- **Read the prompt before typing.** Wrong notes from the history: `code …` and `cd ~/Developer/orchestra` typed on the VPS. Those are Mac commands.
 - **Every change has a check.** No check, no change.
 - **Before a risky change** (SSH, firewall, reboot, big upgrade): take a snapshot first (section 7), and keep a second SSH session open.
 - Rescue access if SSH is lost: the KVM console in the OVHcloud customer area.
@@ -251,7 +252,25 @@ ufw does not protect the ports that Docker publishes: see section 10.3.
 
 ### 4.1 Check that they are on (2026-11-19)
 
-To be written (backfill): `unattended-upgrades` came preinstalled in OVHcloud's image; this part will record how it was checked.
+`unattended-upgrades` came preinstalled in OVHcloud's Debian image: nothing to install, only to check.
+
+VPS:
+
+```bash
+apt-cache policy unattended-upgrades | head -3
+cat /etc/apt/apt.conf.d/20auto-upgrades
+systemctl list-timers 'apt-daily*' --no-pager
+sudo unattended-upgrade --dry-run --debug | tail -5
+```
+
+Expected:
+
+- `Installed: 2.12`: a version, not `(none)`.
+- `APT::Periodic::Update-Package-Lists "1";` and `APT::Periodic::Unattended-Upgrade "1";`: refresh the package lists and install the upgrades every day ([unattended-upgrades](https://github.com/mvo5/unattended-upgrades)).
+- Two timers, each with a next run: `apt-daily.timer` (downloads the lists) and `apt-daily-upgrade.timer` (installs).
+- The dry run (`--dry-run`: nothing is installed) ends without an error.
+
+If `20auto-upgrades` is missing, `sudo dpkg-reconfigure -plow unattended-upgrades` creates it: answer "Yes".
 
 ### 4.2 Reboot automatically at 04:00 (ADR-0005)
 
@@ -285,15 +304,162 @@ Expected: `Automatic-Reboot "true";` and `Automatic-Reboot-Time "04:00";`, then 
 
 ## 5. Docker Engine
 
-Done on 2026-11-21. To be written (backfill): installation from Docker's official apt repository.
+Done on 2026-11-21 (Docker 29.10.0), from Docker's official apt repository, as [Docker's documentation](https://docs.docker.com/engine/install/debian/) describes.
 
-## 6. `deploy` user and `[PROD]` prompt
+```mermaid
+flowchart LR
+    K["docker.asc<br/>Docker's signing key"] --> S["docker.sources<br/>Docker's repository"]
+    S --> U["apt update<br/>signatures checked"]
+    U --> I["apt install docker-ce …"]
+    I --> D["dockerd + containerd<br/>socket root:docker"]
+```
 
-Done on 2026-11-23. To be written (backfill): the `deploy` user without any rights ([ADR-0004](../adr/0004-orchestra-hosts-financepilot.md)), and the red `[PROD]` prompt.
+### 5.1 Remove conflicting packages
+
+VPS:
+
+```bash
+sudo apt remove $(dpkg --get-selections docker.io docker-compose docker-doc docker-buildx podman-docker containerd runc | cut -f1)
+```
+
+On a fresh server none of them is installed: `dpkg` prints `no packages found matching …` and nothing is removed.
+
+### 5.2 Add Docker's key and repository
+
+VPS:
+
+```bash
+sudo apt update
+sudo apt install ca-certificates curl
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+```
+
+VPS — the repository file (paste the whole block at once):
+
+```bash
+sudo tee /etc/apt/sources.list.d/docker.sources <<EOF
+Types: deb
+URIs: https://download.docker.com/linux/debian
+Suites: $(. /etc/os-release && echo "$VERSION_CODENAME")
+Components: stable
+Architectures: $(dpkg --print-architecture)
+Signed-By: /etc/apt/keyrings/docker.asc
+EOF
+```
+
+`<<EOF` has no quotes on purpose: the shell must replace each `$(…)` with the Debian code name and the architecture. Every other block in this runbook uses `<<'EOF'`, which keeps the text exactly as written.
+
+Wrong note from the history: the closing `EOF` line was missing. The shell then waits with a `>` prompt: type `EOF`, then Enter.
+
+VPS — check:
+
+```bash
+ls -l /etc/apt/keyrings/docker.asc
+cat /etc/apt/sources.list.d/docker.sources
+```
+
+Expected: `-rw-r--r-- 1 root root` for the key (everyone may read it, only root may change it), and `Suites: trixie`, `Architectures: amd64` in the file.
+
+### 5.3 Install
+
+VPS:
+
+```bash
+sudo apt update
+apt-cache policy docker-ce
+sudo apt install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+```
+
+`apt-cache policy docker-ce` must show a candidate from `download.docker.com`. `Candidate: (none)` means the repository file is wrong.
+
+### 5.4 Check
+
+VPS:
+
+```bash
+docker --version
+docker compose version
+systemctl status docker --no-pager
+ls -l /var/run/docker.sock
+sudo docker run --rm hello-world:linux
+sudo docker image rm hello-world:linux
+```
+
+Expected: `Docker version 29.10.0` (on 2026-11-21), a Compose version (v5.8), `active (running)`, `srw-rw---- 1 root docker` for the socket, then `Hello from Docker!`.
+The test image has a fixed tag (`hello-world:linux`), never `latest`, and is removed afterwards.
+
+Wrong note from the history: `docker ps` without `sudo` gives `permission denied`. That is expected: the socket belongs to the `docker` group, and `debian` stays out of it (section 10).
+
+## 6. `[PROD]` prompt and `deploy` user
+
+### 6.1 Coloured `[PROD]` prompt
+
+A red `[PROD]` at the start of every line: the server can never be mistaken for the Mac.
+
+VPS (paste the whole block at once; the comment stays in French on the server):
+
+```bash
+cp ~/.bashrc ~/.bashrc.bak
+cat >> ~/.bashrc <<'EOF'
+# Invite de production : [PROD] en rouge, utilisateur@machine en vert, dossier en bleu
+PS1='\[\e[1;31m\][PROD]\[\e[0m\] \[\e[1;32m\]\u@\h\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\$ '
+EOF
+source ~/.bashrc
+```
+
+- `\e[1;31m` turns bold red on, `\e[0m` turns the colours off; `\[` … `\]` tell bash that these codes take no room on the line.
+- `\u@\h:\w` = user, machine and current folder.
+
+VPS — check:
+
+```bash
+grep -n 'PS1=' ~/.bashrc
+```
+
+Expected: three lines from Debian (around lines 60, 62 and 69), then ours at the end of the file.
+Bash reads `.bashrc` from top to bottom, so the last `PS1=` wins: the opposite of sshd, which keeps the first value (section 1).
+The prompt now reads `[PROD] debian@vps-7307ed5b:~$`, with `[PROD]` in red. To go back: `cp ~/.bashrc.bak ~/.bashrc`.
+
+### 6.2 `deploy` user without any rights
+
+Decision: [ADR-0004](../adr/0004-orchestra-hosts-financepilot.md) (an SSH key restricted to one deploy script). Done on 2026-11-23.
+The user exists without any rights; its key and the script come with FinancePilot's deployment.
+
+VPS:
+
+```bash
+sudo adduser --disabled-password --comment "Deploy user for GitHub Actions" deploy
+```
+
+`--disabled-password`: no password at all, so never a password login. `--comment` fills the description field.
+
+VPS — check:
+
+```bash
+id deploy
+sudo passwd -S deploy
+sudo -l -U deploy
+```
+
+Expected:
+
+- `uid=1001(deploy) gid=1001(deploy) groups=1001(deploy),100(users)`: neither `sudo` nor `docker`. `users` is the shared group of ordinary accounts and gives no right.
+- `deploy L 2026-11-23 …`: `L` = locked, no usable password.
+- `User deploy is not allowed to run sudo on vps-7307ed5b.`
 
 ## 7. Snapshot before a risky change
 
 First one on 2026-12-04 (`socle-durci-2026-12-04`).
+
+VPS — the QEMU guest agent must be running: OVHcloud uses it to prepare the file system for a live snapshot ([OVHcloud](https://docs.ovhcloud.com/en/guides/bare-metal-cloud/virtual-private-servers/using-snapshots-on-a-vps)).
+
+```bash
+systemctl is-active qemu-guest-agent
+```
+
+Expected: `active`.
 
 OVHcloud console (labels are in French):
 
@@ -371,7 +537,13 @@ Records and checks: [docs/dns.md](../dns.md).
 
 ### 9.1 Add a subdomain that points to the VPS
 
-Done for `financepilot` on 2026-12-08. Nothing is typed on the VPS.
+Done for `financepilot` on 2026-12-08. On the VPS, only one read-only command, to read its addresses.
+
+VPS — the addresses to copy (the IPv4 and the global IPv6 of the public interface):
+
+```bash
+ip -brief address show
+```
 
 OVHcloud console (labels are in French):
 
