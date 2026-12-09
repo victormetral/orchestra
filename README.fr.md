@@ -70,7 +70,7 @@ Chaque choix technique important est consigné dans un **ADR** (*Architecture De
 - [ADR-0004 — Orchestra héberge FinancePilot, déployé par un utilisateur restreint](docs/adr/0004-orchestra-hosts-financepilot.fr.md)
 - [ADR-0005 — Redémarrage automatique après les mises à jour qui l'exigent](docs/adr/0005-automatic-reboot.fr.md)
 
-Chaque commande tapée sur le serveur est gardée dans un **runbook** (fiche d'exploitation), pour pouvoir reconstruire le VPS sans aide : [runbook du VPS](docs/runbooks/vps.fr.md) · [runbook du Mac](docs/runbooks/mac.fr.md).
+Chaque commande tapée sur une machine est gardée dans un **runbook** (fiche d'exploitation), pour pouvoir reconstruire chacune sans aide : [VPS](docs/runbooks/vps.fr.md) · [Mac](docs/runbooks/mac.fr.md) · [debian-lab](docs/runbooks/debian-lab.fr.md).
 
 ## Journal de bord
 

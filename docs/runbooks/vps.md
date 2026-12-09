@@ -4,6 +4,7 @@
 
 Every command typed on the server ends up here, in the order the server was built, with a way to check it.
 The goal: rebuild or repair the VPS later without help, starting from an empty server.
+Other runbooks: [Mac](mac.md) · [debian-lab](debian-lab.md).
 
 ```mermaid
 flowchart LR

@@ -4,6 +4,7 @@
 
 Chaque commande tapée sur le serveur finit ici, dans l'ordre où le serveur a été construit, avec une façon de la vérifier.
 Le but : reconstruire ou réparer le VPS plus tard, sans aide, à partir d'un serveur vide.
+Autres runbooks : [Mac](mac.fr.md) · [debian-lab](debian-lab.fr.md).
 
 ```mermaid
 flowchart LR
