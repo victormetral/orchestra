@@ -58,6 +58,7 @@ HostName 159.173.142.72
 User debian
 IdentityFile ~/.ssh/id_ed25519
 IdentitiesOnly yes
+SetEnv LC_CTYPE=C.UTF-8
 EOF
 ```
 
@@ -65,11 +66,12 @@ Mac — vérifier :
 
 ```bash
 grep -c '^Host orchestra-vps' ~/.ssh/config
-ssh -G orchestra-vps | grep -E '^(hostname|user|identityfile) '
+ssh -G orchestra-vps | grep -E '^(hostname|user|identityfile|setenv) '
 ssh orchestra-vps hostname
 ```
 
-Attendu : `1` ; puis `hostname 159.173.142.72`, `user debian` et `identityfile ~/.ssh/id_ed25519` ; puis `vps-7307ed5b`.
+Attendu : `1` ; puis `hostname 159.173.142.72`, `user debian`, `identityfile ~/.ssh/id_ed25519` et `setenv LC_CTYPE=C.UTF-8` ; puis `vps-7307ed5b`.
+`SetEnv` envoie à Debian un nom de langue qu'il connaît (`C.UTF-8`) ; tout le `~/.ssh/config` est dans le [runbook du Mac](mac.fr.md#5-ssh--clés-et-raccourcis).
 `ssh -G` affiche la configuration que ssh utilisera vraiment, sans se connecter.
 Si le bloc a été ajouté deux fois, ssh garde le premier ("the first obtained value for each directive is used", la première valeur obtenue pour chaque directive est utilisée, [ssh_config](https://man.openbsd.org/ssh_config)) : supprimer le doublon.
 
