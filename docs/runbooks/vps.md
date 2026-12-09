@@ -143,6 +143,84 @@ If the last answer is empty, someone asked for the name before it existed: wait 
 Never use a CNAME for a name that will also carry TXT records (e-mail services ask for them).
 Never click "Restaurer" in the zone history: it brings back an older zone and removes the newer records.
 
+## 6. Deploy Orchestra on the VPS
+
+Done on 2026-12-09. Orchestra runs from `/srv/orchestra`, owned by `debian`.
+Nginx is published on `127.0.0.1:8080` only: nothing is reachable from the Internet yet (ports 80/443 and HTTPS come next).
+
+```mermaid
+flowchart LR
+    B["Mac browser<br/>localhost:18080"] --> T["ssh -L tunnel<br/>port 22, encrypted"]
+    T --> N["VPS 127.0.0.1:8080<br/>nginx"]
+    N --> K["uptime-kuma :3001<br/>SQLite in a volume"]
+```
+
+Choices:
+
+- **`/srv/orchestra`**: `/srv` holds "site-specific data which is served by this system" ([FHS 3.0](https://specifications.freedesktop.org/fhs/latest/srv.html)), and the distribution leaves it alone. FinancePilot will get its neighbour, `/srv/financepilot`, owned by `deploy`.
+- **`debian` stays out of the `docker` group**: that group "grants root-level privileges" ([Docker](https://docs.docker.com/engine/install/linux-postinstall/)). Every Docker command uses `sudo`.
+- **SQLite for Uptime Kuma**: a single file in the volume, almost no memory, one file to back up. MariaDB targets setups with hundreds of monitors ([linuxiac](https://linuxiac.com/uptime-kuma-2-0-arrives-with-mariadb-support-modern-ui-refresh/)); moving from SQLite to MariaDB later is not supported ([Uptime Kuma wiki](https://github.com/louislam/uptime-kuma/wiki/Migration-From-v1-To-v2)).
+
+### 6.1 Check the server (read-only)
+
+VPS:
+
+```bash
+groups
+docker compose version
+ls -ld /opt /srv
+git --version
+```
+
+Expected: `debian` only (no `docker` group), a Compose version (v5.8.0 on 2026-12-09), `/srv` owned by root and empty, and a Git version (2.47.3).
+
+### 6.2 Get the code
+
+VPS:
+
+```bash
+sudo mkdir /srv/orchestra
+sudo chown debian:debian /srv/orchestra
+git clone https://github.com/victormetral/orchestra.git /srv/orchestra
+ls -la /srv/orchestra
+```
+
+Expected: every file owned by `debian`. The repository is public, so the server reads it over HTTPS without any secret.
+Never `sudo git clone`: the files would belong to root and every `git pull` would need `sudo`.
+
+### 6.3 Start the stack
+
+VPS:
+
+```bash
+cd /srv/orchestra
+sudo docker compose up -d
+sudo docker compose ps
+sudo ss -tlnp | grep 8080
+```
+
+Expected: two containers `Up`, and port 8080 listening on `127.0.0.1` only (`docker-proxy`).
+Docker writes its own firewall rules and bypasses ufw for published ports ([Docker](https://docs.docker.com/engine/network/packet-filtering-firewalls/)): the `127.0.0.1:` prefix in `compose.yaml` is what keeps the port private, not ufw.
+
+### 6.4 Reach Uptime Kuma from the Mac (SSH tunnel)
+
+Mac — a separate tab; the tunnel stays open until `Ctrl + C`:
+
+```bash
+ssh -N -L 18080:127.0.0.1:8080 orchestra-vps
+```
+
+Then open <http://localhost:18080>.
+Port 18080 on the Mac, because 8080 is the local Orchestra and 8081 the local FinancePilot front: `bind [127.0.0.1]:8081: Address already in use` means the port is taken.
+
+### 6.5 First start of Uptime Kuma (once)
+
+Only through the tunnel: the first visitor creates the administrator account.
+
+1. Database: **SQLite**, then "Continuer".
+2. Administrator account: on the Mac, `openssl rand -base64 18 | pbcopy`, paste the password twice, then store it in the Passwords app ("Uptime Kuma VPS"). It is never shown on screen.
+3. Check: an empty dashboard (the local Uptime Kuma already has its monitors).
+
 ## To be written (backfill of earlier work)
 
 Read-only commands will first record the real configuration, then each part gets its section:
