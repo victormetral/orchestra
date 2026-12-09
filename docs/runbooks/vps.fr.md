@@ -143,6 +143,84 @@ Si la dernière réponse est vide, quelqu'un a demandé le nom avant sa créatio
 Jamais de CNAME pour un nom qui portera aussi des enregistrements TXT (les services d'e-mail en demandent).
 Ne jamais cliquer sur "Restaurer" dans l'historique de zone : cela ramène une ancienne zone et supprime les enregistrements plus récents.
 
+## 6. Déployer Orchestra sur le VPS
+
+Fait le 2026-12-09. Orchestra tourne depuis `/srv/orchestra`, qui appartient à `debian`.
+Nginx n'est publié que sur `127.0.0.1:8080` : rien n'est encore joignable depuis Internet (les ports 80/443 et HTTPS viennent ensuite).
+
+```mermaid
+flowchart LR
+    B["navigateur du Mac<br/>localhost:18080"] --> T["tunnel ssh -L<br/>port 22, chiffré"]
+    T --> N["VPS 127.0.0.1:8080<br/>nginx"]
+    N --> K["uptime-kuma :3001<br/>SQLite dans un volume"]
+```
+
+Choix :
+
+- **`/srv/orchestra`** : `/srv` contient les "données propres au site, servies par ce système" ([FHS 3.0](https://specifications.freedesktop.org/fhs/latest/srv.html)), et la distribution n'y touche pas. FinancePilot aura son voisin, `/srv/financepilot`, qui appartiendra à `deploy`.
+- **`debian` reste hors du groupe `docker`** : ce groupe "donne des privilèges de niveau root" ([Docker](https://docs.docker.com/engine/install/linux-postinstall/)). Chaque commande Docker passe par `sudo`.
+- **SQLite pour Uptime Kuma** : un seul fichier dans le volume, presque pas de mémoire, un seul fichier à sauvegarder. MariaDB vise les installations à des centaines de sondes ([linuxiac](https://linuxiac.com/uptime-kuma-2-0-arrives-with-mariadb-support-modern-ui-refresh/)) ; passer ensuite de SQLite à MariaDB n'est pas pris en charge ([wiki d'Uptime Kuma](https://github.com/louislam/uptime-kuma/wiki/Migration-From-v1-To-v2)).
+
+### 6.1 Vérifier le serveur (lecture seule)
+
+VPS :
+
+```bash
+groups
+docker compose version
+ls -ld /opt /srv
+git --version
+```
+
+Attendu : `debian` seulement (pas de groupe `docker`), une version de Compose (v5.8.0 le 2026-12-09), `/srv` qui appartient à root et vide, et une version de Git (2.47.3).
+
+### 6.2 Récupérer le code
+
+VPS :
+
+```bash
+sudo mkdir /srv/orchestra
+sudo chown debian:debian /srv/orchestra
+git clone https://github.com/victormetral/orchestra.git /srv/orchestra
+ls -la /srv/orchestra
+```
+
+Attendu : chaque fichier appartient à `debian`. Le dépôt est public : le serveur le lit en HTTPS, sans aucun secret.
+Jamais `sudo git clone` : les fichiers appartiendraient à root et chaque `git pull` demanderait `sudo`.
+
+### 6.3 Lancer la pile
+
+VPS :
+
+```bash
+cd /srv/orchestra
+sudo docker compose up -d
+sudo docker compose ps
+sudo ss -tlnp | grep 8080
+```
+
+Attendu : deux conteneurs `Up`, et le port 8080 en écoute sur `127.0.0.1` seulement (`docker-proxy`).
+Docker écrit ses propres règles de pare-feu et passe devant ufw pour les ports publiés ([Docker](https://docs.docker.com/engine/network/packet-filtering-firewalls/)) : c'est le préfixe `127.0.0.1:` du `compose.yaml` qui garde le port privé, pas ufw.
+
+### 6.4 Ouvrir Uptime Kuma depuis le Mac (tunnel SSH)
+
+Mac — dans un onglet à part ; le tunnel reste ouvert jusqu'à `Ctrl + C` :
+
+```bash
+ssh -N -L 18080:127.0.0.1:8080 orchestra-vps
+```
+
+Puis ouvrir <http://localhost:18080>.
+Le port 18080 sur le Mac, car 8080 est l'Orchestra local et 8081 le front local de FinancePilot : `bind [127.0.0.1]:8081: Address already in use` veut dire que le port est pris.
+
+### 6.5 Premier démarrage d'Uptime Kuma (une seule fois)
+
+Seulement à travers le tunnel : le premier visiteur crée le compte administrateur.
+
+1. Base de données : **SQLite**, puis "Continuer".
+2. Compte administrateur : sur le Mac, `openssl rand -base64 18 | pbcopy`, coller le mot de passe deux fois, puis le ranger dans l'app Mots de passe ("Uptime Kuma VPS"). Il ne s'affiche jamais à l'écran.
+3. Vérification : un tableau de bord vide (l'Uptime Kuma local a déjà ses sondes).
+
 ## À écrire (rattrapage du travail déjà fait)
 
 Des commandes en lecture seule relèveront d'abord la configuration réelle, puis chaque partie aura sa section :

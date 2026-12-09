@@ -42,8 +42,8 @@ L'observabilité commence tôt : Uptime Kuma tourne dès la phase 1, et Promethe
 
 | Service | Rôle | Statut |
 |---|---|---|
-| Nginx | Reverse proxy : le point d'entrée unique, qui transmet les requêtes à chaque service | ✅ En marche en local |
-| Uptime Kuma | Surveillance de disponibilité et alertes — la surveillance passe avant les applications | ✅ En marche en local (derrière Nginx) |
+| Nginx | Reverse proxy : le point d'entrée unique, qui transmet les requêtes à chaque service | ✅ En marche en local et sur le VPS (pas encore public) |
+| Uptime Kuma | Surveillance de disponibilité et alertes — la surveillance passe avant les applications | ✅ En marche en local et sur le VPS (derrière Nginx, SQLite) |
 | FinancePilot | Mon projet CDA, une application de finances personnelles (Angular, NestJS, PostgreSQL), déployée automatiquement par GitHub Actions ([ADR-0004](docs/adr/0004-orchestra-hosts-financepilot.fr.md)) | ⏳ Prévu (décembre 2026) |
 | Observabilité | Prometheus (métriques), Loki et Alloy (journaux), Grafana (tableaux de bord), liés à `127.0.0.1` | ⏳ Prévu (janvier 2027) |
 | Conservatoire polyglotte | Mon application multi-langages ([polyglotte](https://github.com/victormetral/polyglotte)) | ⏳ Prévu |
