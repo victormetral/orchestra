@@ -16,6 +16,7 @@ flowchart LR
 
 - **Où :** "Mac" désigne mon onglet Terminal d'orchestra ; "VPS" veut dire après `ssh orchestra-vps`.
 - **Attendre l'invite** `[PROD] debian@vps-7307ed5b:~$` avant de coller quoi que ce soit sur le VPS : une ligne collée trop tôt se perd, ou s'exécute sur le Mac.
+- **Lire l'invite avant de taper.** Fausses notes de l'historique : `code …` et `cd ~/Developer/orchestra` tapés sur le VPS. Ce sont des commandes du Mac.
 - **Chaque changement a sa vérification.** Pas de vérification, pas de changement.
 - **Avant un changement risqué** (SSH, pare-feu, redémarrage, grosse mise à jour) : d'abord un snapshot (section 7), et une deuxième session SSH ouverte.
 - Accès de secours si SSH est perdu : la console KVM de l'espace client OVHcloud.
@@ -251,7 +252,25 @@ ufw ne protège pas les ports que Docker publie : voir la section 10.3.
 
 ### 4.1 Vérifier qu'elles sont actives (2026-11-19)
 
-À écrire (rattrapage) : `unattended-upgrades` était déjà installé dans l'image d'OVHcloud ; cette partie notera comment on l'a vérifié.
+`unattended-upgrades` était déjà installé dans l'image Debian d'OVHcloud : rien à installer, seulement à vérifier.
+
+VPS :
+
+```bash
+apt-cache policy unattended-upgrades | head -3
+cat /etc/apt/apt.conf.d/20auto-upgrades
+systemctl list-timers 'apt-daily*' --no-pager
+sudo unattended-upgrade --dry-run --debug | tail -5
+```
+
+Attendu :
+
+- `Installed: 2.12` : une version, pas `(none)`.
+- `APT::Periodic::Update-Package-Lists "1";` et `APT::Periodic::Unattended-Upgrade "1";` : rafraîchir les listes de paquets et installer les mises à jour chaque jour ([unattended-upgrades](https://github.com/mvo5/unattended-upgrades)).
+- Deux minuteries, chacune avec un prochain passage : `apt-daily.timer` (télécharge les listes) et `apt-daily-upgrade.timer` (installe).
+- L'essai à blanc (`--dry-run` : rien n'est installé) se termine sans erreur.
+
+Si `20auto-upgrades` manque, `sudo dpkg-reconfigure -plow unattended-upgrades` le crée : répondre "Oui".
 
 ### 4.2 Redémarrer automatiquement à 04:00 (ADR-0005)
 
@@ -285,15 +304,162 @@ Attendu : `Automatic-Reboot "true";` et `Automatic-Reboot-Time "04:00";`, puis d
 
 ## 5. Docker Engine
 
-Fait le 2026-11-21. À écrire (rattrapage) : l'installation depuis le dépôt apt officiel de Docker.
+Fait le 2026-11-21 (Docker 29.10.0), depuis le dépôt apt officiel de Docker, comme le décrit [la documentation de Docker](https://docs.docker.com/engine/install/debian/).
 
-## 6. Utilisateur `deploy` et invite `[PROD]`
+```mermaid
+flowchart LR
+    K["docker.asc<br/>clé de signature de Docker"] --> S["docker.sources<br/>dépôt de Docker"]
+    S --> U["apt update<br/>signatures vérifiées"]
+    U --> I["apt install docker-ce …"]
+    I --> D["dockerd + containerd<br/>socket root:docker"]
+```
 
-Fait le 2026-11-23. À écrire (rattrapage) : l'utilisateur `deploy` sans aucun droit ([ADR-0004](../adr/0004-orchestra-hosts-financepilot.fr.md)), et l'invite `[PROD]` en rouge.
+### 5.1 Retirer les paquets en conflit
+
+VPS :
+
+```bash
+sudo apt remove $(dpkg --get-selections docker.io docker-compose docker-doc docker-buildx podman-docker containerd runc | cut -f1)
+```
+
+Sur un serveur neuf, aucun n'est installé : `dpkg` affiche `no packages found matching …` et rien n'est retiré.
+
+### 5.2 Ajouter la clé et le dépôt de Docker
+
+VPS :
+
+```bash
+sudo apt update
+sudo apt install ca-certificates curl
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+```
+
+VPS — le fichier du dépôt (coller tout le bloc d'un coup) :
+
+```bash
+sudo tee /etc/apt/sources.list.d/docker.sources <<EOF
+Types: deb
+URIs: https://download.docker.com/linux/debian
+Suites: $(. /etc/os-release && echo "$VERSION_CODENAME")
+Components: stable
+Architectures: $(dpkg --print-architecture)
+Signed-By: /etc/apt/keyrings/docker.asc
+EOF
+```
+
+`<<EOF` n'a pas de guillemets, et c'est voulu : le shell doit remplacer chaque `$(…)` par le nom de code de Debian et par l'architecture. Tous les autres blocs de ce runbook utilisent `<<'EOF'`, qui garde le texte tel quel.
+
+Fausse note de l'historique : la ligne `EOF` de fermeture manquait. Le shell attend alors avec une invite `>` : taper `EOF`, puis Entrée.
+
+VPS — vérifier :
+
+```bash
+ls -l /etc/apt/keyrings/docker.asc
+cat /etc/apt/sources.list.d/docker.sources
+```
+
+Attendu : `-rw-r--r-- 1 root root` pour la clé (tout le monde peut la lire, seul root peut la changer), et `Suites: trixie`, `Architectures: amd64` dans le fichier.
+
+### 5.3 Installer
+
+VPS :
+
+```bash
+sudo apt update
+apt-cache policy docker-ce
+sudo apt install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+```
+
+`apt-cache policy docker-ce` doit montrer une version candidate venant de `download.docker.com`. `Candidate: (none)` veut dire que le fichier du dépôt est faux.
+
+### 5.4 Vérifier
+
+VPS :
+
+```bash
+docker --version
+docker compose version
+systemctl status docker --no-pager
+ls -l /var/run/docker.sock
+sudo docker run --rm hello-world:linux
+sudo docker image rm hello-world:linux
+```
+
+Attendu : `Docker version 29.10.0` (le 2026-11-21), une version de Compose (v5.8), `active (running)`, `srw-rw---- 1 root docker` pour la socket, puis `Hello from Docker!`.
+L'image de test a une étiquette fixe (`hello-world:linux`), jamais `latest`, et elle est supprimée ensuite.
+
+Fausse note de l'historique : `docker ps` sans `sudo` donne `permission denied`. C'est normal : la socket appartient au groupe `docker`, et `debian` reste en dehors (section 10).
+
+## 6. Invite `[PROD]` et utilisateur `deploy`
+
+### 6.1 Invite `[PROD]` en couleur
+
+Un `[PROD]` rouge au début de chaque ligne : impossible de confondre le serveur avec le Mac.
+
+VPS (coller tout le bloc d'un coup ; le commentaire reste en français sur le serveur) :
+
+```bash
+cp ~/.bashrc ~/.bashrc.bak
+cat >> ~/.bashrc <<'EOF'
+# Invite de production : [PROD] en rouge, utilisateur@machine en vert, dossier en bleu
+PS1='\[\e[1;31m\][PROD]\[\e[0m\] \[\e[1;32m\]\u@\h\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\$ '
+EOF
+source ~/.bashrc
+```
+
+- `\e[1;31m` allume le rouge gras, `\e[0m` éteint les couleurs ; `\[` … `\]` disent à bash que ces codes ne prennent pas de place sur la ligne.
+- `\u@\h:\w` = utilisateur, machine et dossier courant.
+
+VPS — vérifier :
+
+```bash
+grep -n 'PS1=' ~/.bashrc
+```
+
+Attendu : trois lignes de Debian (vers les lignes 60, 62 et 69), puis la nôtre à la fin du fichier.
+Bash lit `.bashrc` de haut en bas, donc le dernier `PS1=` l'emporte : l'inverse de sshd, qui garde la première valeur (section 1).
+L'invite devient `[PROD] debian@vps-7307ed5b:~$`, avec `[PROD]` en rouge. Pour revenir en arrière : `cp ~/.bashrc.bak ~/.bashrc`.
+
+### 6.2 Utilisateur `deploy` sans aucun droit
+
+Décision : [ADR-0004](../adr/0004-orchestra-hosts-financepilot.fr.md) (une clé SSH limitée à un seul script de déploiement). Fait le 2026-11-23.
+L'utilisateur existe sans aucun droit ; sa clé et le script viendront avec le déploiement de FinancePilot.
+
+VPS :
+
+```bash
+sudo adduser --disabled-password --comment "Deploy user for GitHub Actions" deploy
+```
+
+`--disabled-password` : aucun mot de passe, donc jamais de connexion par mot de passe. `--comment` remplit le champ de description.
+
+VPS — vérifier :
+
+```bash
+id deploy
+sudo passwd -S deploy
+sudo -l -U deploy
+```
+
+Attendu :
+
+- `uid=1001(deploy) gid=1001(deploy) groups=1001(deploy),100(users)` : ni `sudo` ni `docker`. `users` est le groupe commun des comptes ordinaires et ne donne aucun droit.
+- `deploy L 2026-11-23 …` : `L` = verrouillé, aucun mot de passe utilisable.
+- `User deploy is not allowed to run sudo on vps-7307ed5b.`
 
 ## 7. Snapshot avant un changement risqué
 
 Le premier le 2026-12-04 (`socle-durci-2026-12-04`).
+
+VPS — l'agent invité QEMU doit tourner : OVHcloud s'en sert pour "préparer le système de fichiers" avant un snapshot à chaud ([OVHcloud](https://docs.ovhcloud.com/fr/guides/bare-metal-cloud/virtual-private-servers/using-snapshots-on-a-vps)).
+
+```bash
+systemctl is-active qemu-guest-agent
+```
+
+Attendu : `active`.
 
 Console OVHcloud :
 
@@ -371,7 +537,13 @@ Enregistrements et vérifications : [docs/dns.fr.md](../dns.fr.md).
 
 ### 9.1 Ajouter un sous-domaine qui pointe vers le VPS
 
-Fait pour `financepilot` le 2026-12-08. Rien n'est tapé sur le VPS.
+Fait pour `financepilot` le 2026-12-08. Sur le VPS, une seule commande en lecture seule, pour lire ses adresses.
+
+VPS — les adresses à copier (l'IPv4 et l'IPv6 globale de l'interface publique) :
+
+```bash
+ip -brief address show
+```
 
 Console OVHcloud :
 
