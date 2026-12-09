@@ -2,30 +2,258 @@
 
 # Runbook — VPS (vps-7307ed5b, Debian 13)
 
-Every command typed on the server ends up here, in order, with a way to check it.
-The goal: rebuild or repair the VPS later without help.
+Every command typed on the server ends up here, in the order the server was built, with a way to check it.
+The goal: rebuild or repair the VPS later without help, starting from an empty server.
+
+```mermaid
+flowchart LR
+    A["0-3 · Nov 18-19<br/>access, SSH, upgrade, ufw"] --> B["4-6 · Nov 19-23<br/>updates, Docker, deploy"]
+    B --> C["7-8 · Dec 4-5<br/>snapshot, reboot"]
+    C --> D["9-10 · Dec 5-9<br/>DNS, Orchestra"]
+```
 
 ## Conventions
 
 - **Where:** "Mac" means my Terminal tab for orchestra; "VPS" means after `ssh orchestra-vps`.
 - **Wait for the prompt** `[PROD] debian@vps-7307ed5b:~$` before pasting anything on the VPS: a line pasted too early is lost, or runs on the Mac.
 - **Every change has a check.** No check, no change.
-- **Before a risky change** (SSH, firewall, reboot, big upgrade): take a snapshot first (section 1), and keep a second SSH session open.
+- **Before a risky change** (SSH, firewall, reboot, big upgrade): take a snapshot first (section 7), and keep a second SSH session open.
 - Rescue access if SSH is lost: the KVM console in the OVHcloud customer area.
 
-## 1. Snapshot before a risky change
+## 0. First access
 
-OVHcloud console (labels are in French):
+The very first steps after delivery (the VPS was ordered on 2026-11-18).
+This is the only time a password travels over SSH.
 
-1. ☰ → "Univers produit" → "Bare Metal Cloud" → "Serveurs privés virtuels (VPS)" → `vps-7307ed5b.vps.ovh.net`.
-2. Tab "Vue d'ensemble" → section "Sauvegarde" → line "Snapshot" → "⋯" → "Prendre un Snapshot".
-3. Description: `<topic>-YYYY-MM-DD` (for example `socle-durci-2026-12-04`), then "Confirmer".
-4. Check: after a few minutes, the "Snapshot" line shows the date.
+```mermaid
+flowchart LR
+    K["Mac<br/>~/.ssh/id_ed25519.pub"] -->|"ssh-copy-id<br/>password, once"| A["VPS<br/>~/.ssh/authorized_keys"]
+    C["Mac<br/>~/.ssh/config"] -->|"ssh orchestra-vps<br/>key only"| A
+```
 
-Only one snapshot exists at a time: a new one replaces the previous one.
-Never click "Restaurer" unless you really want to go back: it erases the current state of the server.
+### 0.1 Send the public key
 
-## 2. Automatic updates and reboot (ADR-0005)
+The key pair `~/.ssh/id_ed25519` already existed on the Mac. Without one, create it first with `ssh-keygen -t ed25519`.
+
+Mac:
+
+```bash
+ssh-copy-id -i ~/.ssh/id_ed25519.pub debian@159.173.142.72
+```
+
+- The first connection asks to trust the server's host key: answer `yes`.
+- Then the password given by OVHcloud at delivery.
+- `ssh-copy-id` appends the public key to `~/.ssh/authorized_keys` on the server ([ssh-copy-id](https://manpages.debian.org/trixie/openssh-client/ssh-copy-id.1.en.html)). Only the `.pub` file leaves the Mac; the private key never does.
+
+### 0.2 SSH shortcut
+
+Mac — add the block once (`>>` appends to the end of the file):
+
+```bash
+cat >> ~/.ssh/config <<'EOF'
+
+Host orchestra-vps
+HostName 159.173.142.72
+User debian
+IdentityFile ~/.ssh/id_ed25519
+IdentitiesOnly yes
+EOF
+```
+
+Mac — check:
+
+```bash
+grep -c '^Host orchestra-vps' ~/.ssh/config
+ssh -G orchestra-vps | grep -E '^(hostname|user|identityfile) '
+ssh orchestra-vps hostname
+```
+
+Expected: `1`; then `hostname 159.173.142.72`, `user debian` and `identityfile ~/.ssh/id_ed25519`; then `vps-7307ed5b`.
+`ssh -G` prints the configuration ssh will really use, without connecting.
+If the block was added twice, ssh keeps the first one ("the first obtained value for each directive is used", [ssh_config](https://man.openbsd.org/ssh_config)): remove the duplicate.
+
+### 0.3 A password for the rescue console
+
+SSH will refuse passwords (section 1), but the KVM console of the OVHcloud customer area still asks for one.
+
+Mac — generate it straight into the clipboard, then store it in the Passwords app ("VPS debian"):
+
+```bash
+openssl rand -base64 18 | pbcopy
+```
+
+VPS — paste it with `Cmd + V` when asked (nothing is displayed while typing):
+
+```bash
+passwd
+```
+
+`passwd` asks for the current password first, then the new one twice.
+
+VPS — check:
+
+```bash
+sudo passwd -S debian
+```
+
+Expected: `debian P` followed by the date of the last change (`P` = a usable password).
+
+Wrong note from the history: `openssl rand -base64 18 | pbcopy` typed on the VPS gives `pbcopy: command not found`.
+`pbcopy` exists only on macOS: generate on the Mac, paste on the VPS.
+
+## 1. SSH: key only, no root login
+
+Done on 2026-11-19.
+Before starting: a second SSH session open (Mac, new tab, `ssh orchestra-vps`) and the KVM console ready. If the new settings break SSH, the open session still works.
+
+```mermaid
+flowchart LR
+    A["10-hardening.conf (ours)<br/>PasswordAuthentication no"] -->|"read next"| B["50-cloud-init.conf (OVHcloud)<br/>PasswordAuthentication yes<br/>ignored"]
+    B --> C["sshd -T<br/>passwordauthentication no"]
+```
+
+### 1.1 Look before changing
+
+VPS:
+
+```bash
+ls /etc/ssh/sshd_config.d/
+sudo cat /etc/ssh/sshd_config.d/*.conf
+```
+
+Expected: `50-cloud-init.conf`, written by OVHcloud's image, with `PasswordAuthentication yes`.
+
+### 1.2 Write our file
+
+VPS (the comment stays in French on the server):
+
+```bash
+sudo tee /etc/ssh/sshd_config.d/10-hardening.conf > /dev/null <<'EOF'
+# Durcissement SSH : clé seule, root interdit
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+EOF
+```
+
+Debian's `/etc/ssh/sshd_config` starts with `Include /etc/ssh/sshd_config.d/*.conf`: the files are read in alphabetical order, and sshd keeps the first value it gets ("for each keyword, the first obtained value will be used", [sshd_config](https://man.openbsd.org/sshd_config)).
+`10-…` comes before `50-…`, so ours wins.
+
+### 1.3 Test, then apply
+
+VPS:
+
+```bash
+sudo sshd -t
+sudo systemctl reload ssh
+```
+
+`sshd -t` (test) prints nothing when the configuration is valid. `reload` rereads the configuration without closing open sessions.
+
+### 1.4 Check
+
+VPS:
+
+```bash
+sudo sshd -T | grep -Ei '^(permitrootlogin|passwordauthentication|kbdinteractiveauthentication|pubkeyauthentication) '
+```
+
+Expected, four lines: `permitrootlogin no`, `pubkeyauthentication yes`, `passwordauthentication no`, `kbdinteractiveauthentication no`.
+
+Mac — a new tab; a login without the key must be refused:
+
+```bash
+ssh -o PubkeyAuthentication=no orchestra-vps
+echo "--- test 2 ---"
+ssh orchestra-vps hostname
+```
+
+Expected: `Permission denied (publickey).`, then `vps-7307ed5b`.
+
+**The trap:** never rename our file to `60-…` and never delete it. OVHcloud's `PasswordAuthentication yes` would apply again, with no error at all. Only `sshd -T` shows the truth.
+
+## 2. Upgrade the system and load the new kernel
+
+Done on 2026-11-19.
+
+VPS:
+
+```bash
+sudo apt update
+sudo apt full-upgrade
+```
+
+`full-upgrade` "will remove currently installed packages if this is needed to upgrade the system as a whole" ([apt](https://manpages.debian.org/trixie/apt/apt.8.en.html)): read the list before answering `Y`.
+
+VPS — is a newer kernel waiting?
+
+```bash
+uname -r
+ls /boot/vmlinuz-*
+```
+
+A newer version in `/boot` than `uname -r` means a reboot is needed (section 8 has the controlled version, with all its checks):
+
+```bash
+sudo reboot
+```
+
+Mac — after about one minute:
+
+```bash
+ssh orchestra-vps
+```
+
+VPS — check:
+
+```bash
+uname -r
+```
+
+Expected: the newest kernel from `/boot`. The key-only login of section 1 survived the reboot.
+
+## 3. Firewall (ufw)
+
+Done on 2026-11-19. Everything coming in is refused except SSH (port 22), in IPv4 and IPv6.
+
+```mermaid
+flowchart LR
+    I["Internet"] -->|"22/tcp"| S["sshd"]
+    I -.->|"any other port"| X["refused<br/>default deny incoming"]
+```
+
+VPS:
+
+```bash
+sudo apt install ufw
+sudo ufw default deny incoming
+sudo ufw default allow outgoing
+sudo ufw allow 22/tcp
+sudo ufw enable
+```
+
+**Allow 22 before `enable`**: otherwise the SSH session can drop, the next one is refused, and only the KVM console is left.
+`enable` asks `Command may disrupt existing ssh connections. Proceed with operation (y|n)?`: answer `y` ([ufw](https://dyn.manpages.debian.org/trixie/ufw/ufw.8.en.html)).
+
+VPS — check:
+
+```bash
+sudo ufw status verbose
+```
+
+Expected: `Status: active`, `Default: deny (incoming), allow (outgoing), deny (routed)`, and `22/tcp ALLOW IN Anywhere`, once for IPv4 and once with `(v6)`.
+Then, from the Mac, a new connection still works: `ssh orchestra-vps hostname`.
+
+ufw does not protect the ports that Docker publishes: see section 10.3.
+
+## 4. Automatic security updates
+
+### 4.1 Check that they are on (2026-11-19)
+
+To be written (backfill): `unattended-upgrades` came preinstalled in OVHcloud's image; this part will record how it was checked.
+
+### 4.2 Reboot automatically at 04:00 (ADR-0005)
 
 Decision: [ADR-0005](../adr/0005-automatic-reboot.md). Done on 2026-12-08.
 
@@ -55,7 +283,31 @@ systemctl is-enabled docker containerd
 
 Expected: `Automatic-Reboot "true";` and `Automatic-Reboot-Time "04:00";`, then `enabled` twice.
 
-## 3. Is a reboot pending?
+## 5. Docker Engine
+
+Done on 2026-11-21. To be written (backfill): installation from Docker's official apt repository.
+
+## 6. `deploy` user and `[PROD]` prompt
+
+Done on 2026-11-23. To be written (backfill): the `deploy` user without any rights ([ADR-0004](../adr/0004-orchestra-hosts-financepilot.md)), and the red `[PROD]` prompt.
+
+## 7. Snapshot before a risky change
+
+First one on 2026-12-04 (`socle-durci-2026-12-04`).
+
+OVHcloud console (labels are in French):
+
+1. ☰ → "Univers produit" → "Bare Metal Cloud" → "Serveurs privés virtuels (VPS)" → `vps-7307ed5b.vps.ovh.net`.
+2. Tab "Vue d'ensemble" → section "Sauvegarde" → line "Snapshot" → "⋯" → "Prendre un Snapshot".
+3. Description: `<topic>-YYYY-MM-DD` (for example `socle-durci-2026-12-04`), then "Confirmer".
+4. Check: after a few minutes, the "Snapshot" line shows the date.
+
+Only one snapshot exists at a time: a new one replaces the previous one.
+Never click "Restaurer" unless you really want to go back: it erases the current state of the server.
+
+## 8. Reboots
+
+### 8.1 Is a reboot pending?
 
 VPS:
 
@@ -70,7 +322,9 @@ uptime -p
 - `uname -r` is the running kernel; `/boot` holds the installed ones. A newer kernel in `/boot` waits for a reboot.
 - `uptime -p` tells how long the server has been running.
 
-## 4. Controlled manual reboot
+### 8.2 Controlled manual reboot
+
+Done on 2026-12-05 (kernel 6.12.118).
 
 ```mermaid
 flowchart LR
@@ -111,11 +365,11 @@ uptime -p
 
 Expected: the newest kernel, `No such file or directory` for the flag (`/var/run` lives in memory), and a few minutes of uptime.
 
-## 5. DNS
+## 9. DNS
 
 Records and checks: [docs/dns.md](../dns.md).
 
-### 5.1 Add a subdomain that points to the VPS
+### 9.1 Add a subdomain that points to the VPS
 
 Done for `financepilot` on 2026-12-08. Nothing is typed on the VPS.
 
@@ -143,7 +397,7 @@ If the last answer is empty, someone asked for the name before it existed: wait 
 Never use a CNAME for a name that will also carry TXT records (e-mail services ask for them).
 Never click "Restaurer" in the zone history: it brings back an older zone and removes the newer records.
 
-## 6. Deploy Orchestra on the VPS
+## 10. Deploy Orchestra on the VPS
 
 Done on 2026-12-09. Orchestra runs from `/srv/orchestra`, owned by `debian`.
 Nginx is published on `127.0.0.1:8080` only: nothing is reachable from the Internet yet (ports 80/443 and HTTPS come next).
@@ -161,7 +415,7 @@ Choices:
 - **`debian` stays out of the `docker` group**: that group "grants root-level privileges" ([Docker](https://docs.docker.com/engine/install/linux-postinstall/)). Every Docker command uses `sudo`.
 - **SQLite for Uptime Kuma**: a single file in the volume, almost no memory, one file to back up. MariaDB targets setups with hundreds of monitors ([linuxiac](https://linuxiac.com/uptime-kuma-2-0-arrives-with-mariadb-support-modern-ui-refresh/)); moving from SQLite to MariaDB later is not supported ([Uptime Kuma wiki](https://github.com/louislam/uptime-kuma/wiki/Migration-From-v1-To-v2)).
 
-### 6.1 Check the server (read-only)
+### 10.1 Check the server (read-only)
 
 VPS:
 
@@ -174,7 +428,7 @@ git --version
 
 Expected: `debian` only (no `docker` group), a Compose version (v5.8.0 on 2026-12-09), `/srv` owned by root and empty, and a Git version (2.47.3).
 
-### 6.2 Get the code
+### 10.2 Get the code
 
 VPS:
 
@@ -188,7 +442,7 @@ ls -la /srv/orchestra
 Expected: every file owned by `debian`. The repository is public, so the server reads it over HTTPS without any secret.
 Never `sudo git clone`: the files would belong to root and every `git pull` would need `sudo`.
 
-### 6.3 Start the stack
+### 10.3 Start the stack
 
 VPS:
 
@@ -202,7 +456,7 @@ sudo ss -tlnp | grep 8080
 Expected: two containers `Up`, and port 8080 listening on `127.0.0.1` only (`docker-proxy`).
 Docker writes its own firewall rules and bypasses ufw for published ports ([Docker](https://docs.docker.com/engine/network/packet-filtering-firewalls/)): the `127.0.0.1:` prefix in `compose.yaml` is what keeps the port private, not ufw.
 
-### 6.4 Reach Uptime Kuma from the Mac (SSH tunnel)
+### 10.4 Reach Uptime Kuma from the Mac (SSH tunnel)
 
 Mac — a separate tab; the tunnel stays open until `Ctrl + C`:
 
@@ -213,7 +467,7 @@ ssh -N -L 18080:127.0.0.1:8080 orchestra-vps
 Then open <http://localhost:18080>.
 Port 18080 on the Mac, because 8080 is the local Orchestra and 8081 the local FinancePilot front: `bind [127.0.0.1]:8081: Address already in use` means the port is taken.
 
-### 6.5 First start of Uptime Kuma (once)
+### 10.5 First start of Uptime Kuma (once)
 
 Only through the tunnel: the first visitor creates the administrator account.
 
@@ -221,13 +475,9 @@ Only through the tunnel: the first visitor creates the administrator account.
 2. Administrator account: on the Mac, `openssl rand -base64 18 | pbcopy`, paste the password twice, then store it in the Passwords app ("Uptime Kuma VPS"). It is never shown on screen.
 3. Check: an empty dashboard (the local Uptime Kuma already has its monitors).
 
-## To be written (backfill of earlier work)
+## Next (Sprint 3)
 
-Read-only commands will first record the real configuration, then each part gets its section:
+Written step by step, as the work is done:
 
-- SSH access by key, password and root login disabled
-- Firewall (ufw)
-- Installation of `unattended-upgrades`
-- Docker Engine from Docker's official repository
-- `deploy` user (ADR-0004)
-- Coloured `[PROD]` prompt
+- Section 11: ports 80/443 and HTTPS
+- Section 12: fail2ban
