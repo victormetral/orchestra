@@ -3,7 +3,7 @@
 # Runbook — debian-lab (machine virtuelle Debian 13 sous UTM)
 
 Mon serveur d'entraînement : une machine virtuelle Debian 13 dans UTM, sur le Mac, pour apprendre Linux et répéter chaque geste du VPS avant de le faire pour de vrai.
-Ansible y tournera d'abord. Autres runbooks : [Mac](mac.fr.md) · [VPS](vps.fr.md).
+Ansible y tournera d'abord. Autres runbooks : [Mac](mac.fr.md) · [VPS](vps.fr.md) · [k12-lab](k12-lab.fr.md).
 
 ```mermaid
 flowchart LR
