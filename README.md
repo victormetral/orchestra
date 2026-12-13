@@ -21,6 +21,7 @@ It grows with my learning path (Ada Tech School — DevOps / Operations & Securi
 |---|---|---|---|
 | 1 | **Local** (macOS, Docker Desktop) | Build and test the stack safely, at no cost | 🔵 In progress |
 | — | **Linux lab** (Debian 13 VM in UTM, reached over SSH) | Rehearse server administration before the VPS | ✅ Ready |
+| — | **Windows lab** (mini PC k12-lab, Windows 11 Pro, reached over Tailscale) | Windows Server, Active Directory and networking labs on x86-64 | 🔵 In progress |
 | 2 | **VPS** (OVHcloud VPS-1, Debian 13) | Real domain ([DNS](docs/dns.md)), HTTPS, SSH, server hardening | 🔵 In progress |
 | 3 | **AWS** | Infrastructure as Code with Terraform, budget alerts | ⏳ Planned |
 
@@ -70,7 +71,7 @@ Every important technical choice is recorded as an **Architecture Decision Recor
 - [ADR-0004 — Orchestra hosts FinancePilot, deployed by a restricted user](docs/adr/0004-orchestra-hosts-financepilot.md)
 - [ADR-0005 — Automatic reboot after updates that need it](docs/adr/0005-automatic-reboot.md)
 
-Every command typed on a machine is kept in a **runbook**, so each one can be rebuilt without help: [VPS](docs/runbooks/vps.md) · [Mac](docs/runbooks/mac.md) · [debian-lab](docs/runbooks/debian-lab.md).
+Every command typed on a machine is kept in a **runbook**, so each one can be rebuilt without help: [VPS](docs/runbooks/vps.md) · [Mac](docs/runbooks/mac.md) · [debian-lab](docs/runbooks/debian-lab.md) · [k12-lab](docs/runbooks/k12-lab.md).
 
 ## Progress log
 

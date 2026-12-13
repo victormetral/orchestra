@@ -21,6 +21,7 @@ Il grandit avec mon parcours de formation (Ada Tech School — spécialisation D
 |---|---|---|---|
 | 1 | **Local** (macOS, Docker Desktop) | Construire et tester la pile sans risque, sans frais | 🔵 En cours |
 | — | **Labo Linux** (VM Debian 13 sous UTM, accessible en SSH) | Répéter l'administration système avant le VPS | ✅ Prêt |
+| — | **Labo Windows** (mini PC k12-lab, Windows 11 Pro, accessible par Tailscale) | Labos Windows Server, Active Directory et réseau sur x86-64 | 🔵 En cours |
 | 2 | **VPS** (OVHcloud VPS-1, Debian 13) | Vrai domaine ([DNS](docs/dns.fr.md)), HTTPS, SSH, durcissement du serveur | 🔵 En cours |
 | 3 | **AWS** | Infrastructure décrite en code avec Terraform, alertes de budget | ⏳ Prévu |
 
@@ -70,7 +71,7 @@ Chaque choix technique important est consigné dans un **ADR** (*Architecture De
 - [ADR-0004 — Orchestra héberge FinancePilot, déployé par un utilisateur restreint](docs/adr/0004-orchestra-hosts-financepilot.fr.md)
 - [ADR-0005 — Redémarrage automatique après les mises à jour qui l'exigent](docs/adr/0005-automatic-reboot.fr.md)
 
-Chaque commande tapée sur une machine est gardée dans un **runbook** (fiche d'exploitation), pour pouvoir reconstruire chacune sans aide : [VPS](docs/runbooks/vps.fr.md) · [Mac](docs/runbooks/mac.fr.md) · [debian-lab](docs/runbooks/debian-lab.fr.md).
+Chaque commande tapée sur une machine est gardée dans un **runbook** (fiche d'exploitation), pour pouvoir reconstruire chacune sans aide : [VPS](docs/runbooks/vps.fr.md) · [Mac](docs/runbooks/mac.fr.md) · [debian-lab](docs/runbooks/debian-lab.fr.md) · [k12-lab](docs/runbooks/k12-lab.fr.md).
 
 ## Journal de bord
 

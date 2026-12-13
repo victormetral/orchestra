@@ -3,7 +3,7 @@
 # Runbook — debian-lab (Debian 13 virtual machine in UTM)
 
 My practice server: a Debian 13 virtual machine in UTM on the Mac, to learn Linux and rehearse every VPS gesture before doing it for real.
-Ansible will run here first. Other runbooks: [Mac](mac.md) · [VPS](vps.md).
+Ansible will run here first. Other runbooks: [Mac](mac.md) · [VPS](vps.md) · [k12-lab](k12-lab.md).
 
 ```mermaid
 flowchart LR
