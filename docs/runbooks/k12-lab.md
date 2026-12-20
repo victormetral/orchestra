@@ -27,8 +27,8 @@ What was checked on 2026-12-13:
 | | k12-lab |
 | --- | --- |
 | Model | GMKtec NucBox K12 |
-| Processor | AMD Ryzen 7 H 255 (`x86-64`) |
-| Memory | 32 GB DDR5-5600 |
+| Processor | AMD Ryzen 7 H 255 (`x86-64`), 8 cores, 16 threads |
+| Memory | 32 GB DDR5-5600, two 16 GB modules |
 | Disk | Crucial 1 TB NVMe (`CT1000E100SSD8`); the second M.2 slot is free |
 | BIOS | AMI Aptio, `NucBox K12 1.07` (2025-07-24) |
 | System | Windows 11 Pro 24H2 (build 26100), in French |
@@ -37,6 +37,27 @@ What was checked on 2026-12-13:
 | Tailscale address | `100.96.99.117` (MagicDNS name: `k12-lab`) |
 | Virtualisation | VirtualBox 7.2.24 + Extension Pack, NAT network `NatNetwork10` ([section 8](#8-virtualisation-virtualbox), [ADR-0006](../adr/0006-k12-lab-virtualization.md)) |
 | Rescue | screen and keyboard (BIOS: `Esc`); BitLocker recovery key in the Passwords app |
+
+### Read the hardware
+
+Read on 2026-12-20, read-only. Only chosen properties are shown: no serial number goes into this public repository. PC:
+
+```powershell
+Get-CimInstance -ClassName Win32_Processor | Select-Object Name, NumberOfCores, NumberOfLogicalProcessors, VirtualizationFirmwareEnabled
+Get-CimInstance -ClassName Win32_PhysicalMemory | Select-Object DeviceLocator, Manufacturer, @{Name="Go"; Expression={$_.Capacity / 1GB}}, ConfiguredClockSpeed, SMBIOSMemoryType
+Get-PhysicalDisk | Select-Object FriendlyName, MediaType, BusType, @{Name="Go"; Expression={[math]::Round($_.Size / 1GB)}}
+```
+
+Expected:
+
+- Processor: `AMD Ryzen 7 H 255 w/ Radeon 780M Graphics`, `8` cores, `16` logical processors, `VirtualizationFirmwareEnabled` at `True`.
+- Memory: two modules, each `16` GB at `5600`, `SMBIOSMemoryType` `34` (DDR5). Two identical modules, because the memory runs in dual channel ([GMKtec](https://de.gmktec.com/en/products/gmktec-nucbox-k12-amd-ryzen%e2%84%a2-7-h-255-mini-pc)).
+- Disk: `CT1000E100SSD8`, `SSD`, `NVMe`, `932` GB.
+
+- Wrong note: both modules report `DeviceLocator` `DIMM 0`, and `Manufacturer` `Unknown`: the firmware does not fill these fields, so they cannot tell the modules apart.
+- Wrong note: the disk is sold as "1 TB" (10¹² bytes), but PowerShell's `1GB` is 2³⁰ bytes, hence `932`.
+- `SMBIOSMemoryType` is the raw memory type from the SMBIOS tables; `34` is DDR5 in the SMBIOS specification ([DMTF](https://www.dmtf.org/standards/smbios)), but Microsoft's page for the class does not list it yet ([Microsoft](https://learn.microsoft.com/windows/win32/cimwin32prov/win32-physicalmemory)).
+- `VirtualizationFirmwareEnabled` only reads `True` when no hypervisor runs under Windows: with Hyper-V active, Windows is itself a guest and does not see the virtualisation extensions ([Microsoft](https://devblogs.microsoft.com/oldnewthing/20201216-00/?p=104550)).
 
 ## 0. BIOS
 

@@ -27,8 +27,8 @@ Ce qui a été vérifié le 2026-12-13 :
 | | k12-lab |
 | --- | --- |
 | Modèle | GMKtec NucBox K12 |
-| Processeur | AMD Ryzen 7 H 255 (`x86-64`) |
-| Mémoire | 32 Go DDR5-5600 |
+| Processeur | AMD Ryzen 7 H 255 (`x86-64`), 8 cœurs, 16 fils d'exécution |
+| Mémoire | 32 Go DDR5-5600, deux barrettes de 16 Go |
 | Disque | Crucial NVMe 1 To (`CT1000E100SSD8`) ; le second emplacement M.2 est libre |
 | BIOS | AMI Aptio, `NucBox K12 1.07` (2025-07-24) |
 | Système | Windows 11 Pro 24H2 (build 26100), en français |
@@ -37,6 +37,27 @@ Ce qui a été vérifié le 2026-12-13 :
 | Adresse Tailscale | `100.96.99.117` (nom MagicDNS : `k12-lab`) |
 | Virtualisation | VirtualBox 7.2.24 + Extension Pack, réseau NAT `NatNetwork10` ([section 8](#8-virtualisation--virtualbox), [ADR-0006](../adr/0006-k12-lab-virtualization.fr.md)) |
 | Secours | écran et clavier (BIOS : `Échap`) ; clé de récupération BitLocker dans l'app Mots de passe |
+
+### Relever le matériel
+
+Lu le 2026-12-20, en lecture seule. Seules des propriétés choisies sont affichées : aucun numéro de série n'entre dans ce dépôt public. PC :
+
+```powershell
+Get-CimInstance -ClassName Win32_Processor | Select-Object Name, NumberOfCores, NumberOfLogicalProcessors, VirtualizationFirmwareEnabled
+Get-CimInstance -ClassName Win32_PhysicalMemory | Select-Object DeviceLocator, Manufacturer, @{Name="Go"; Expression={$_.Capacity / 1GB}}, ConfiguredClockSpeed, SMBIOSMemoryType
+Get-PhysicalDisk | Select-Object FriendlyName, MediaType, BusType, @{Name="Go"; Expression={[math]::Round($_.Size / 1GB)}}
+```
+
+Attendu :
+
+- Processeur : `AMD Ryzen 7 H 255 w/ Radeon 780M Graphics`, `8` cœurs, `16` processeurs logiques, `VirtualizationFirmwareEnabled` à `True`.
+- Mémoire : deux barrettes, chacune de `16` Go à `5600`, `SMBIOSMemoryType` `34` (DDR5). Deux barrettes identiques, parce que la mémoire fonctionne en double canal ([GMKtec](https://de.gmktec.com/en/products/gmktec-nucbox-k12-amd-ryzen%e2%84%a2-7-h-255-mini-pc)).
+- Disque : `CT1000E100SSD8`, `SSD`, `NVMe`, `932` Go.
+
+- Fausse note : les deux barrettes annoncent `DeviceLocator` `DIMM 0`, et `Manufacturer` `Unknown` (inconnu) : le micrologiciel ne remplit pas ces champs, ils ne permettent donc pas de distinguer les barrettes.
+- Fausse note : le disque est vendu comme "1 To" (10¹² octets), mais le `1GB` de PowerShell vaut 2³⁰ octets, d'où `932`.
+- `SMBIOSMemoryType` est le type de mémoire brut lu dans les tables SMBIOS ; `34` correspond à la DDR5 dans la spécification SMBIOS ([DMTF](https://www.dmtf.org/standards/smbios)), mais la page de Microsoft sur cette classe ne le donne pas encore ([Microsoft](https://learn.microsoft.com/windows/win32/cimwin32prov/win32-physicalmemory)).
+- `VirtualizationFirmwareEnabled` ne vaut `True` que si aucun hyperviseur ne tourne sous Windows : avec Hyper-V actif, Windows est lui-même un invité et ne voit pas les extensions de virtualisation ([Microsoft](https://devblogs.microsoft.com/oldnewthing/20201216-00/?p=104550)).
 
 ## 0. BIOS
 
