@@ -15,7 +15,7 @@ flowchart LR
 
 ## Conventions
 
-- **Où :** "Mac" désigne mon onglet Terminal ; "PC" veut dire PowerShell **en administrateur** dans la session Bureau à distance. Pour l'ouvrir : `Start-Process wt -Verb RunAs`.
+- **Où :** "Mac" désigne mon onglet Terminal ; "PC" veut dire PowerShell **en administrateur** dans la session Bureau à distance. Pour l'ouvrir : `Start-Process wt -Verb RunAs`, ou recherche Windows → `terminal` → `Ctrl + Maj + Entrée`. La barre de titre affiche alors "Administrateur".
 - **Ni écran ni clavier :** depuis le 2026-12-13, tout passe par le Bureau à distance depuis le Mac. Un écran et un clavier ne servent plus que pour le BIOS.
 - **Un secret ne s'affiche jamais à l'écran :** la clé de récupération BitLocker part directement dans le presse-papiers (`Set-Clipboard`), puis dans l'app Mots de passe.
 - **Chaque changement a sa vérification.** Pas de vérification, pas de changement.
@@ -35,6 +35,7 @@ Ce qui a été vérifié le 2026-12-13 :
 | TPM | Microsoft Pluton |
 | Compte | `victor`, compte local, administrateur |
 | Adresse Tailscale | `100.96.99.117` (nom MagicDNS : `k12-lab`) |
+| Virtualisation | VirtualBox 7.2.24 + Extension Pack, réseau NAT `NatNetwork10` ([section 8](#8-virtualisation--virtualbox), [ADR-0006](../adr/0006-k12-lab-virtualization.fr.md)) |
 | Secours | écran et clavier (BIOS : `Échap`) ; clé de récupération BitLocker dans l'app Mots de passe |
 
 ## 0. BIOS
@@ -225,6 +226,172 @@ Attendu : `FullyEncrypted`, `On`, `{RecoveryPassword, Tpm}`. La méthode de chif
 - **Écarté :** le Wi-Fi de la résidence. Son portail captif demande de se reconnecter au moins une fois par semaine : le PC sortirait du tailnet. Un portail captif intercepte aussi le HTTPS ("Non sécurisé") : ne jamais y taper de mot de passe.
 - **Prévu (décembre 2026) :** un routeur 4G (TP-Link Archer MR600) avec sa propre carte SIM de données, et k12-lab sur un câble Ethernet.
 
+## 8. Virtualisation : VirtualBox
+
+Choisi dans l'[ADR-0006](../adr/0006-k12-lab-virtualization.fr.md) : les projets d'OpenClassrooms supposent VirtualBox et fournissent des machines virtuelles `.ova`.
+
+### 8.1 État avant l'installation
+
+Lu le 2026-12-15. PC :
+
+```powershell
+Get-CimInstance -ClassName Win32_DeviceGuard -Namespace root\Microsoft\Windows\DeviceGuard | Select-Object VirtualizationBasedSecurityStatus, SecurityServicesRunning
+Get-WindowsOptionalFeature -Online | Where-Object FeatureName -in "Microsoft-Hyper-V-All", "VirtualMachinePlatform", "HypervisorPlatform" | Format-Table FeatureName, State
+```
+
+Trouvé : `2` et `{2}` (VBS en cours, intégrité de la mémoire en cours) ; les trois fonctions d'hyperviseur de Windows à `Disabled`.
+
+### 8.2 VirtualBox et son Extension Pack
+
+Fait le 2026-12-15. PC — d'abord le runtime Visual C++, dont VirtualBox a besoin :
+
+```powershell
+winget list --id Microsoft.VCRedist.2015+.x64 --source winget
+winget upgrade --id Microsoft.VCRedist.2015+.x64 --exact --source winget --accept-source-agreements --accept-package-agreements
+```
+
+Trouvé 14.38, mis à jour en 14.52.37029.0.
+
+- Fausse note du 2026-12-15 : `winget list` sans `--source winget` demande d'accepter les conditions du Microsoft Store ; répondre `N` annule la commande.
+
+PC — VirtualBox par winget :
+
+```powershell
+winget search --id Oracle.VirtualBox --source winget
+winget install --id Oracle.VirtualBox --exact --source winget --accept-source-agreements --accept-package-agreements
+& "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" --version
+```
+
+Résultat : `7.2.22r175245`. Le même jour, VirtualBox 7.2.24 est sorti sur le site officiel avec des correctifs de sécurité, et winget proposait encore 7.2.22.
+Donc : télécharger l'installeur Windows et l'Extension Pack de la même version sur <https://www.virtualbox.org/wiki/Downloads>, puis comparer leurs empreintes avec le fichier `SHA256SUMS` publié à côté. PC :
+
+```powershell
+Get-FileHash "$HOME\Downloads\VirtualBox-7.2.24*.exe", "$HOME\Downloads\*7.2.24*.vbox-extpack" -Algorithm SHA256 | Format-List Path, Hash
+$installer = (Get-Item "$HOME\Downloads\VirtualBox-7.2.24*.exe").FullName
+Start-Process -FilePath $installer -ArgumentList "--silent" -Wait
+& "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" --version
+```
+
+Attendu : les deux empreintes identiques à `SHA256SUMS` (vérifié le 2026-12-15), puis `7.2.24r175303`.
+
+PC — l'Extension Pack, toujours de la même version que VirtualBox :
+
+```powershell
+$vbm = "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe"
+$pack = (Get-Item "$HOME\Downloads\*7.2.24*.vbox-extpack").FullName
+& $vbm extpack install --replace $pack
+& $vbm list extpacks
+```
+
+Attendu : version 7.2.24, `Usable: true`.
+`install` affiche la licence (PUEL : gratuite pour un usage personnel ou éducatif) et attend `y`. Pour une installation sans la question, VBoxManage affiche une option à ajouter ; le 2026-12-15, pour la 7.2.24 : `--accept-license=eb31505e56e9b4d0fbca139104da41ac6f6b98f8e78968bdf01b1f3da3c4f9ae`.
+
+### 8.3 Réseau NAT des labos
+
+Fait le 2026-12-15. PC :
+
+```powershell
+$vbm = "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe"
+& $vbm natnetwork add --netname NatNetwork10 --network "192.168.10.0/24" --enable --dhcp off
+& $vbm natnetwork list
+```
+
+Attendu : `NatNetwork10`, réseau `192.168.10.0/24`, passerelle `192.168.10.1`, DHCP désactivé, activé, correspondance de boucle locale `127.0.0.1=2`.
+
+- Pas de DHCP de VirtualBox : les consignes d'OpenClassrooms le demandent, parce que c'est le Windows Server du labo qui distribue les adresses.
+- Correspondance de boucle locale `127.0.0.1=2` : depuis une machine virtuelle, `192.168.10.2` joint le `127.0.0.1` de k12-lab lui-même.
+- Utilisé le 2026-12-19 pour le projet P2 d'OpenClassrooms : déploiement PXE avec WDS et MDT dans ce réseau. Machines virtuelles le 2026-12-20 (`& $vbm list vms`) : `Win11-P2`, `SRV-PCRepair`, `Win11-MDT`.
+
+### 8.4 Vitesse : VBS et intégrité de la mémoire coupées
+
+Symptôme le 2026-12-16 : une tortue verte dans la barre d'état de la machine virtuelle. La VBS lance l'hyperviseur Hyper-V sous Windows, donc VirtualBox doit passer par Hyper-V, ce qui est lent ([Oracle](https://docs.oracle.com/en/virtualization/virtualbox/6.0/admin/hyperv-support.html)).
+
+Fait le 2026-12-16, en suivant la section 1 du [guide VirtualBox d'OpenClassrooms](https://s3.eu-west-1.amazonaws.com/course.oc-static.com/paths/1051+Technicien+Informatique/Guide+d%E2%80%99utilisation+de+VirtualBox.pdf), en testant après chaque étape comme le guide le demande. La section 1 a suffi.
+
+PC — avant chaque redémarrage, pour que BitLocker ne demande pas la clé de récupération après un changement des réglages de démarrage :
+
+```powershell
+Suspend-BitLocker -MountPoint C: -RebootCount 1
+```
+
+1. Intégrité de la mémoire coupée : `start windowsdefender://device-security` → Isolation du noyau → Intégrité de la mémoire → Désactivé.
+2. Réglage de démarrage et Registre. Le guide utilise une ligne PowerShell par chemin du Registre ; ce bloc pose les mêmes valeurs. PC :
+
+```powershell
+bcdedit /set vsmlaunchtype off
+$dg = "HKLM:\SYSTEM\CurrentControlSet\Control\DeviceGuard"
+$pol = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeviceGuard"
+if (-not (Test-Path $pol)) { New-Item -Path $pol | Out-Null }
+foreach ($path in $dg, $pol) {
+    New-ItemProperty -Path $path -Name EnableVirtualizationBasedSecurity -Value 0 -PropertyType DWord -Force | Out-Null
+    New-ItemProperty -Path $path -Name RequirePlatformSecurityFeatures -Value 0 -PropertyType DWord -Force | Out-Null
+    New-ItemProperty -Path $path -Name DisableKernelDMAProtection -Value 1 -PropertyType DWord -Force | Out-Null
+}
+Restart-Computer
+```
+
+- Deux chemins du Registre : `SYSTEM\…\DeviceGuard` est le réglage propre à Windows ; `SOFTWARE\Policies\…` est l'endroit où écrivent les stratégies de groupe, et une stratégie l'emporte sur le réglage local. Le guide pose les deux, pour qu'aucun des deux ne rallume la VBS.
+- Fausse note du 2026-12-16 : après le premier redémarrage, la VBS tournait encore (`2`). L'intégrité de la mémoire n'avait pas été coupée ; une fois coupée, un redémarrage de plus.
+- Fausse note : une fenêtre PowerShell rouverte après un redémarrage n'est pas une fenêtre administrateur → "Accès refusé". La rouvrir en administrateur (Conventions).
+- `bcdedit /set hypervisorlaunchtype off` (section 2 du guide) n'est **pas** posé : la section 1 a suffi. Rien ne demande l'hyperviseur de Windows, donc il ne démarre pas.
+
+PC — vérification, en lecture seule (2026-12-20) :
+
+```powershell
+Get-CimInstance -ClassName Win32_DeviceGuard -Namespace root\Microsoft\Windows\DeviceGuard | Select-Object VirtualizationBasedSecurityStatus, SecurityServicesRunning
+(Get-CimInstance -ClassName Win32_ComputerSystem).HypervisorPresent
+bcdedit /enum "{current}" | Select-String -Pattern "hypervisorlaunchtype", "vsmlaunchtype"
+```
+
+Attendu : `0` et `{0}` (VBS coupée, aucun service de sécurité), puis `False`, puis une seule ligne, `vsmlaunchtype Off`.
+
+```powershell
+$dg = "HKLM:\SYSTEM\CurrentControlSet\Control\DeviceGuard"
+$pol = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeviceGuard"
+Get-ItemProperty -Path $dg | Select-Object EnableVirtualizationBasedSecurity, RequirePlatformSecurityFeatures, DisableKernelDMAProtection
+Get-ItemProperty -Path $pol | Select-Object EnableVirtualizationBasedSecurity, RequirePlatformSecurityFeatures, DisableKernelDMAProtection
+Get-ItemProperty -Path "$dg\Scenarios\HypervisorEnforcedCodeIntegrity" | Select-Object Enabled
+```
+
+Attendu : `0`, `0`, `1` sur les deux chemins, puis `Enabled` à `0`.
+
+```powershell
+$vbm = "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe"
+& $vbm list vms
+& $vbm showvminfo "Win11-P2" --log=0 | Select-String -Pattern "Log opened", "HMR3Init"
+```
+
+Attendu : `Log opened` avec une date postérieure au changement (2026-12-19T16:14:59Z le 2026-12-20), et `HM: HMR3Init: AMD-V w/ nested paging` : VirtualBox utilise AMD-V en direct. En mode lent, la même ligne dit `Attempting fall back to NEM`.
+
+- Fausse note : quand une commande filtrée n'affiche rien, le réglage peut être absent ou la lecture avoir échoué. Ici, la ligne `vsmlaunchtype` prouve que `bcdedit` a bien lu les réglages de démarrage : la ligne `hypervisorlaunchtype` manquante veut donc vraiment dire "non posé".
+- Fausse note : `bcdedit` dans une fenêtre qui n'est pas en administrateur → accès refusé.
+- Fausse note : `Log opened` attrape aussi deux lignes `VMMDev: Guest Log`, écrites depuis l'intérieur de la machine virtuelle par les Additions invité. Seule la ligne sans `VMMDev` vient de VirtualBox. Le journal décrit le dernier démarrage de la machine virtuelle : sa date doit être postérieure au changement.
+
+### 8.5 Retour en arrière (non testé)
+
+Pour rallumer la VBS et l'intégrité de la mémoire, par exemple pour utiliser WSL 2 ou Docker Desktop sur k12-lab. PC :
+
+```powershell
+Suspend-BitLocker -MountPoint C: -RebootCount 1
+$dg = "HKLM:\SYSTEM\CurrentControlSet\Control\DeviceGuard"
+$pol = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeviceGuard"
+foreach ($path in $dg, $pol) {
+    Remove-ItemProperty -Path $path -Name EnableVirtualizationBasedSecurity, RequirePlatformSecurityFeatures, DisableKernelDMAProtection -ErrorAction SilentlyContinue
+}
+bcdedit /deletevalue vsmlaunchtype
+```
+
+Puis Sécurité Windows → Intégrité de la mémoire → Activé, et `Restart-Computer`. Attendu : la VBS revient à `2` avec `{2}` (vérification de la section 8.4).
+
+- Les valeurs d'avant le 2026-12-16 n'ont pas été relevées : retirer les trois valeurs rend la décision aux réglages par défaut de Windows.
+- `bcdedit /deletevalue` retire une option de démarrage ([Microsoft](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/bcdedit--set)).
+- Les machines virtuelles repassent en mode lent (tortue verte).
+
+### 8.6 Touche hôte
+
+Changée le 2026-12-19 en Ctrl gauche + Alt gauche, soit Control + Option depuis le Mac : la touche hôte par défaut, Ctrl droite, n'existe pas sur le clavier d'un MacBook Air.
+VirtualBox → Fichier → Paramètres → Entrée → Machine virtuelle → Combinaison de la touche hôte.
+
 ## Suite
 
 Dans cet ordre :
@@ -239,4 +406,4 @@ Get-NetFirewallRule -Group "@FirewallAPI.dll,-28752" | Get-NetFirewallInterfaceF
 ```
 
 4. Routeur 4G et câble Ethernet, puis `nc -vz -G 5 k12-lab 3389` depuis le Mac.
-5. Choisir la couche de virtualisation dans un ADR, avant la première machine virtuelle Windows Server.
+5. Relire la touche hôte de VirtualBox (Fichier → Paramètres → Entrée) et la noter dans la section 8.6.

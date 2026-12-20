@@ -15,7 +15,7 @@ flowchart LR
 
 ## Conventions
 
-- **Where:** "Mac" means my Terminal tab; "PC" means PowerShell **as administrator** in the Remote Desktop session. To open it: `Start-Process wt -Verb RunAs`.
+- **Where:** "Mac" means my Terminal tab; "PC" means PowerShell **as administrator** in the Remote Desktop session. To open it: `Start-Process wt -Verb RunAs`, or Windows search → `terminal` → `Ctrl + Shift + Enter`. The title bar then says "Administrator".
 - **No screen, no keyboard:** since 2026-12-13, everything goes through Remote Desktop from the Mac. A screen and a keyboard are only needed for the BIOS.
 - **Secrets never appear on screen:** the BitLocker recovery key goes straight into the clipboard (`Set-Clipboard`), then into the Passwords app.
 - **Every change has a check.** No check, no change.
@@ -35,6 +35,7 @@ What was checked on 2026-12-13:
 | TPM | Microsoft Pluton |
 | Account | `victor`, local account, administrator |
 | Tailscale address | `100.96.99.117` (MagicDNS name: `k12-lab`) |
+| Virtualisation | VirtualBox 7.2.24 + Extension Pack, NAT network `NatNetwork10` ([section 8](#8-virtualisation-virtualbox), [ADR-0006](../adr/0006-k12-lab-virtualization.md)) |
 | Rescue | screen and keyboard (BIOS: `Esc`); BitLocker recovery key in the Passwords app |
 
 ## 0. BIOS
@@ -225,6 +226,172 @@ Expected: `FullyEncrypted`, `On`, `{RecoveryPassword, Tpm}`. The encryption meth
 - **Rejected:** the residence Wi-Fi. Its captive portal asks to sign in again at least once a week, so the PC would drop out of the tailnet. A captive portal also intercepts HTTPS ("Not secure"): never type a password there.
 - **Planned (December 2026):** a 4G router (TP-Link Archer MR600) with its own data SIM, and k12-lab on an Ethernet cable.
 
+## 8. Virtualisation: VirtualBox
+
+Chosen in [ADR-0006](../adr/0006-k12-lab-virtualization.md): the OpenClassrooms projects assume VirtualBox and provide `.ova` virtual machines.
+
+### 8.1 State before the install
+
+Read on 2026-12-15. PC:
+
+```powershell
+Get-CimInstance -ClassName Win32_DeviceGuard -Namespace root\Microsoft\Windows\DeviceGuard | Select-Object VirtualizationBasedSecurityStatus, SecurityServicesRunning
+Get-WindowsOptionalFeature -Online | Where-Object FeatureName -in "Microsoft-Hyper-V-All", "VirtualMachinePlatform", "HypervisorPlatform" | Format-Table FeatureName, State
+```
+
+Found: `2` and `{2}` (VBS running, memory integrity running); the three Windows hypervisor features at `Disabled`.
+
+### 8.2 VirtualBox and its Extension Pack
+
+Done on 2026-12-15. PC — the Visual C++ runtime first, which VirtualBox needs:
+
+```powershell
+winget list --id Microsoft.VCRedist.2015+.x64 --source winget
+winget upgrade --id Microsoft.VCRedist.2015+.x64 --exact --source winget --accept-source-agreements --accept-package-agreements
+```
+
+Found 14.38, upgraded to 14.52.37029.0.
+
+- Wrong note from 2026-12-15: `winget list` without `--source winget` asks to accept the Microsoft Store terms; answering `N` cancels the command.
+
+PC — VirtualBox from winget:
+
+```powershell
+winget search --id Oracle.VirtualBox --source winget
+winget install --id Oracle.VirtualBox --exact --source winget --accept-source-agreements --accept-package-agreements
+& "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" --version
+```
+
+Result: `7.2.22r175245`. The same day, VirtualBox 7.2.24 came out on the official site with security fixes, and winget still offered 7.2.22.
+So: download the Windows installer and the Extension Pack of the same version from <https://www.virtualbox.org/wiki/Downloads>, then compare their hashes with the `SHA256SUMS` file published next to them. PC:
+
+```powershell
+Get-FileHash "$HOME\Downloads\VirtualBox-7.2.24*.exe", "$HOME\Downloads\*7.2.24*.vbox-extpack" -Algorithm SHA256 | Format-List Path, Hash
+$installer = (Get-Item "$HOME\Downloads\VirtualBox-7.2.24*.exe").FullName
+Start-Process -FilePath $installer -ArgumentList "--silent" -Wait
+& "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" --version
+```
+
+Expected: both hashes identical to `SHA256SUMS` (checked on 2026-12-15), then `7.2.24r175303`.
+
+PC — the Extension Pack, always the same version as VirtualBox:
+
+```powershell
+$vbm = "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe"
+$pack = (Get-Item "$HOME\Downloads\*7.2.24*.vbox-extpack").FullName
+& $vbm extpack install --replace $pack
+& $vbm list extpacks
+```
+
+Expected: version 7.2.24, `Usable: true`.
+`install` shows the licence (PUEL: free for personal or educational use) and waits for `y`. For an install without the question, VBoxManage prints an option to add; on 2026-12-15, for 7.2.24: `--accept-license=eb31505e56e9b4d0fbca139104da41ac6f6b98f8e78968bdf01b1f3da3c4f9ae`.
+
+### 8.3 NAT network for the labs
+
+Done on 2026-12-15. PC:
+
+```powershell
+$vbm = "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe"
+& $vbm natnetwork add --netname NatNetwork10 --network "192.168.10.0/24" --enable --dhcp off
+& $vbm natnetwork list
+```
+
+Expected: `NatNetwork10`, network `192.168.10.0/24`, gateway `192.168.10.1`, DHCP disabled, enabled, loopback mapping `127.0.0.1=2`.
+
+- No DHCP from VirtualBox: the OpenClassrooms instructions ask for it, because the lab's Windows Server hands out the addresses.
+- Loopback mapping `127.0.0.1=2`: from a virtual machine, `192.168.10.2` reaches k12-lab's own `127.0.0.1`.
+- Used on 2026-12-19 for OpenClassrooms P2: PXE deployment with WDS and MDT inside this network. Virtual machines on 2026-12-20 (`& $vbm list vms`): `Win11-P2`, `SRV-PCRepair`, `Win11-MDT`.
+
+### 8.4 Speed: VBS and memory integrity turned off
+
+Symptom on 2026-12-16: a green turtle in the status bar of the virtual machine. VBS starts the Hyper-V hypervisor under Windows, so VirtualBox has to go through Hyper-V, which is slow ([Oracle](https://docs.oracle.com/en/virtualization/virtualbox/6.0/admin/hyperv-support.html)).
+
+Done on 2026-12-16, following section 1 of the [OpenClassrooms VirtualBox guide](https://s3.eu-west-1.amazonaws.com/course.oc-static.com/paths/1051+Technicien+Informatique/Guide+d%E2%80%99utilisation+de+VirtualBox.pdf), testing after each step as the guide asks. Section 1 was enough.
+
+PC — before each restart, so that BitLocker does not ask for the recovery key after a change to the boot settings:
+
+```powershell
+Suspend-BitLocker -MountPoint C: -RebootCount 1
+```
+
+1. Memory integrity off: `start windowsdefender://device-security` → Core isolation (Isolation du noyau) → Memory integrity (Intégrité de la mémoire) → Off.
+2. Boot setting and registry. The guide uses one PowerShell line per registry path; this block sets the same values. PC:
+
+```powershell
+bcdedit /set vsmlaunchtype off
+$dg = "HKLM:\SYSTEM\CurrentControlSet\Control\DeviceGuard"
+$pol = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeviceGuard"
+if (-not (Test-Path $pol)) { New-Item -Path $pol | Out-Null }
+foreach ($path in $dg, $pol) {
+    New-ItemProperty -Path $path -Name EnableVirtualizationBasedSecurity -Value 0 -PropertyType DWord -Force | Out-Null
+    New-ItemProperty -Path $path -Name RequirePlatformSecurityFeatures -Value 0 -PropertyType DWord -Force | Out-Null
+    New-ItemProperty -Path $path -Name DisableKernelDMAProtection -Value 1 -PropertyType DWord -Force | Out-Null
+}
+Restart-Computer
+```
+
+- Two registry paths: `SYSTEM\…\DeviceGuard` is Windows' own setting; `SOFTWARE\Policies\…` is where Group Policy writes, and a policy wins over the local setting. The guide sets both, so that neither turns VBS back on.
+- Wrong note from 2026-12-16: after the first restart, VBS was still running (`2`). Memory integrity had not been switched off; once it was, one more restart.
+- Wrong note: a PowerShell window reopened after a restart is not an administrator window → "Accès refusé" (access denied). Open it again as administrator (Conventions).
+- `bcdedit /set hypervisorlaunchtype off` (section 2 of the guide) is **not** set: section 1 was enough. Nothing asks for the Windows hypervisor, so it does not start.
+
+PC — check, read-only (2026-12-20):
+
+```powershell
+Get-CimInstance -ClassName Win32_DeviceGuard -Namespace root\Microsoft\Windows\DeviceGuard | Select-Object VirtualizationBasedSecurityStatus, SecurityServicesRunning
+(Get-CimInstance -ClassName Win32_ComputerSystem).HypervisorPresent
+bcdedit /enum "{current}" | Select-String -Pattern "hypervisorlaunchtype", "vsmlaunchtype"
+```
+
+Expected: `0` and `{0}` (VBS off, no security service), then `False`, then a single line, `vsmlaunchtype Off`.
+
+```powershell
+$dg = "HKLM:\SYSTEM\CurrentControlSet\Control\DeviceGuard"
+$pol = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeviceGuard"
+Get-ItemProperty -Path $dg | Select-Object EnableVirtualizationBasedSecurity, RequirePlatformSecurityFeatures, DisableKernelDMAProtection
+Get-ItemProperty -Path $pol | Select-Object EnableVirtualizationBasedSecurity, RequirePlatformSecurityFeatures, DisableKernelDMAProtection
+Get-ItemProperty -Path "$dg\Scenarios\HypervisorEnforcedCodeIntegrity" | Select-Object Enabled
+```
+
+Expected: `0`, `0`, `1` on both paths, then `Enabled` at `0`.
+
+```powershell
+$vbm = "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe"
+& $vbm list vms
+& $vbm showvminfo "Win11-P2" --log=0 | Select-String -Pattern "Log opened", "HMR3Init"
+```
+
+Expected: `Log opened` with a date after the change (2026-12-19T16:14:59Z on 2026-12-20), and `HM: HMR3Init: AMD-V w/ nested paging`: VirtualBox uses AMD-V directly. In slow mode, the same line says `Attempting fall back to NEM`.
+
+- Wrong note: when a filtered command shows nothing, the setting may be absent or the reading may have failed. Here, the `vsmlaunchtype` line proves that `bcdedit` read the boot settings, so the missing `hypervisorlaunchtype` line really means "not set".
+- Wrong note: `bcdedit` in a window that is not an administrator window → access denied.
+- Wrong note: `Log opened` also matches two `VMMDev: Guest Log` lines, written from inside the virtual machine by the Guest Additions. Only the line without `VMMDev` is VirtualBox's. The log describes the last start of the virtual machine: its date must be after the change.
+
+### 8.5 Rollback (not tested)
+
+To turn VBS and memory integrity back on, for example to use WSL 2 or Docker Desktop on k12-lab. PC:
+
+```powershell
+Suspend-BitLocker -MountPoint C: -RebootCount 1
+$dg = "HKLM:\SYSTEM\CurrentControlSet\Control\DeviceGuard"
+$pol = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DeviceGuard"
+foreach ($path in $dg, $pol) {
+    Remove-ItemProperty -Path $path -Name EnableVirtualizationBasedSecurity, RequirePlatformSecurityFeatures, DisableKernelDMAProtection -ErrorAction SilentlyContinue
+}
+bcdedit /deletevalue vsmlaunchtype
+```
+
+Then Windows Security → Memory integrity → On, and `Restart-Computer`. Expected: VBS back at `2` with `{2}` (check in section 8.4).
+
+- The values before 2026-12-16 were not recorded: removing the three values hands the decision back to Windows' defaults.
+- `bcdedit /deletevalue` removes a boot option ([Microsoft](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/bcdedit--set)).
+- Virtual machines go back to the slow mode (green turtle).
+
+### 8.6 Host key
+
+Changed on 2026-12-19 to Left Ctrl + Left Alt, that is Control + Option from the Mac: the default host key, Right Ctrl, does not exist on a MacBook Air keyboard.
+VirtualBox → File → Preferences → Input → Virtual Machine → Host Key Combination.
+
 ## Next
 
 In this order:
@@ -239,4 +406,4 @@ Get-NetFirewallRule -Group "@FirewallAPI.dll,-28752" | Get-NetFirewallInterfaceF
 ```
 
 4. 4G router and Ethernet cable, then `nc -vz -G 5 k12-lab 3389` from the Mac.
-5. Choose the virtualisation layer in an ADR, before the first Windows Server virtual machine.
+5. Read back the VirtualBox host key (File → Preferences → Input) and write it in section 8.6.
