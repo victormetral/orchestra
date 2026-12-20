@@ -12,3 +12,4 @@ Une fiche ne se réécrit jamais : quand une décision change, une nouvelle fich
 | 0003 | [Hébergement : OVHcloud VPS-1](0003-hosting-ovhcloud-vps.fr.md) | Acceptée | 2026-11-22 |
 | 0004 | [Orchestra héberge FinancePilot, déployé par un utilisateur restreint](0004-orchestra-hosts-financepilot.fr.md) | Acceptée | 2026-11-22 |
 | 0005 | [Redémarrage automatique après les mises à jour qui l'exigent](0005-automatic-reboot.fr.md) | Acceptée | 2026-12-08 |
+| 0006 | [Virtualisation sur k12-lab : VirtualBox, avec la VBS coupée](0006-k12-lab-virtualization.fr.md) | Acceptée | 2026-12-15 |

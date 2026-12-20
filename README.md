@@ -70,6 +70,7 @@ Every important technical choice is recorded as an **Architecture Decision Recor
 - [ADR-0003 — Hosting: OVHcloud VPS-1](docs/adr/0003-hosting-ovhcloud-vps.md)
 - [ADR-0004 — Orchestra hosts FinancePilot, deployed by a restricted user](docs/adr/0004-orchestra-hosts-financepilot.md)
 - [ADR-0005 — Automatic reboot after updates that need it](docs/adr/0005-automatic-reboot.md)
+- [ADR-0006 — Virtualisation on k12-lab: VirtualBox, with VBS turned off](docs/adr/0006-k12-lab-virtualization.md)
 
 Every command typed on a machine is kept in a **runbook**, so each one can be rebuilt without help: [VPS](docs/runbooks/vps.md) · [Mac](docs/runbooks/mac.md) · [debian-lab](docs/runbooks/debian-lab.md) · [k12-lab](docs/runbooks/k12-lab.md).
 

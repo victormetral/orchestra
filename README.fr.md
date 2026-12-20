@@ -70,6 +70,7 @@ Chaque choix technique important est consigné dans un **ADR** (*Architecture De
 - [ADR-0003 — Hébergement : OVHcloud VPS-1](docs/adr/0003-hosting-ovhcloud-vps.fr.md)
 - [ADR-0004 — Orchestra héberge FinancePilot, déployé par un utilisateur restreint](docs/adr/0004-orchestra-hosts-financepilot.fr.md)
 - [ADR-0005 — Redémarrage automatique après les mises à jour qui l'exigent](docs/adr/0005-automatic-reboot.fr.md)
+- [ADR-0006 — Virtualisation sur k12-lab : VirtualBox, avec la VBS coupée](docs/adr/0006-k12-lab-virtualization.fr.md)
 
 Chaque commande tapée sur une machine est gardée dans un **runbook** (fiche d'exploitation), pour pouvoir reconstruire chacune sans aide : [VPS](docs/runbooks/vps.fr.md) · [Mac](docs/runbooks/mac.fr.md) · [debian-lab](docs/runbooks/debian-lab.fr.md) · [k12-lab](docs/runbooks/k12-lab.fr.md).
 
