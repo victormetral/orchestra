@@ -9,14 +9,15 @@ It runs the labs that the Mac cannot run (its processor is ARM, Windows Server n
 flowchart LR
     M["Mac<br/>Windows App"] -->|"Remote Desktop, port 3389<br/>inside the tailnet only"| T(("Tailscale<br/>encrypted tunnel"))
     T --> K["k12-lab<br/>100.96.99.117"]
-    K -->|"internet today"| P["phone hotspot<br/>temporary"]
-    K -.->|"planned"| R["4G router<br/>Ethernet cable"]
+    K -->|"Ethernet, LAN 1"| R["4G router<br/>TP-Link Archer MR600"]
+    R -->|"4G, Orange Multi-SIM"| I["Internet<br/>shared address (CGNAT)"]
 ```
 
 ## Conventions
 
 - **Where:** "Mac" means my Terminal tab; "PC" means PowerShell **as administrator** in the Remote Desktop session. To open it: `Start-Process wt -Verb RunAs`, or Windows search → `terminal` → `Ctrl + Shift + Enter`. The title bar then says "Administrator".
 - **No screen, no keyboard:** since 2026-12-13, everything goes through Remote Desktop from the Mac. A screen and a keyboard are only needed for the BIOS.
+- **Typing from the Mac:** Windows App in Unicode keyboard mode (`Control + Command + U`) sends the characters typed on the Mac, so `|` is `Option + Shift + L` as on the Mac. Scancode mode (`Control + Command + K`) sends key positions, read with the PC keyboard layout. If PowerShell stops receiving keys in Unicode mode, go back to scancode ([Microsoft](https://learn.microsoft.com/en-us/windows-app/input-keyboard-mouse-touch-pen)).
 - **Secrets never appear on screen:** the BitLocker recovery key goes straight into the clipboard (`Set-Clipboard`), then into the Passwords app.
 - **Every change has a check.** No check, no change.
 
@@ -35,6 +36,7 @@ What was checked on 2026-12-13:
 | TPM | Microsoft Pluton |
 | Account | `victor`, local account, administrator |
 | Tailscale address | `100.96.99.117` (MagicDNS name: `k12-lab`) |
+| Network | Ethernet on a 4G router, in Lyon since 2026-12-26 ([section 7](#7-network)) |
 | Virtualisation | VirtualBox 7.2.24 + Extension Pack, NAT network `NatNetwork10` ([section 8](#8-virtualisation-virtualbox), [ADR-0006](../adr/0006-k12-lab-virtualization.md)) |
 | Rescue | screen and keyboard (BIOS: `Esc`); BitLocker recovery key in the Passwords app |
 
@@ -243,9 +245,44 @@ Expected: `FullyEncrypted`, `On`, `{RecoveryPassword, Tpm}`. The encryption meth
 
 ## 7. Network
 
-- **Today:** my phone's hotspot, a temporary solution.
+Since 2026-12-26, in Lyon:
+
+- **Internet:** a 4G router, TP-Link Archer MR600 v5.0 (firmware 1.5.0), with an Orange Multi-SIM Internet card: a second SIM that shares the data of my mobile plan. k12-lab is on an Ethernet cable in **LAN 1**. Never in LAN/WAN: that port is set to WAN and expects a box.
+- **Router admin page:** `http://192.168.1.1` (or `http://tplinkmodem.net`), from the local network only. Admin password generated into the clipboard and kept in the Passwords app. TP-Link Cloud is not used: Tailscale already gives remote access.
+- **Mobile data profile:** the built-in "Orange World" profile is read-only. Created in Advanced → Network → Internet → Create Profile: `Orange_fr`, APN `orange.fr`, user name and password `orange` / `orange` (public values from Orange, not secrets), PAP/CHAP, IPv4 & IPv6. Then selected in the same page, with mobile data on.
+- **Router Wi-Fi:** one name for 2.4 and 5 GHz. The Mac joins on 5 GHz (channel 36, 80 MHz: Option-click on the Wi-Fi icon). The Mac uses this Wi-Fi too; the phone hotspot is no longer needed.
+- **Shared address:** Orange gives the router a private address (`10.x.x.x`), shared by many subscribers (carrier-grade NAT). Nothing on the Internet can reach k12-lab directly; remote access goes through Tailscale only.
 - **Rejected:** the residence Wi-Fi. Its captive portal asks to sign in again at least once a week, so the PC would drop out of the tailnet. A captive portal also intercepts HTTPS ("Not secure"): never type a password there.
-- **Planned (December 2026):** a 4G router (TP-Link Archer MR600) with its own data SIM, and k12-lab on an Ethernet cable.
+
+Checks (normal PowerShell is enough, these commands only read):
+
+```powershell
+Get-NetAdapter | Select-Object Name, Status, LinkSpeed
+Get-NetIPConfiguration | Select-Object InterfaceAlias, IPv4Address, IPv4DefaultGateway
+Get-NetConnectionProfile | Select-Object InterfaceAlias, NetworkCategory, IPv4Connectivity
+```
+
+Expected on 2026-12-26: `Ethernet 4` `Up` at `1 Gbps`, `192.168.1.100`, a default gateway, category `Public`, `Internet`; `Tailscale` `Up`, `100.96.99.117`, `Private`; `Wi-Fi 2` `Disconnected`.
+
+- `Ethernet 6` (`192.168.56.1`) is the VirtualBox host-only adapter, not a socket. `Ethernet 5` (`169.254.x.x`) has no cable: Windows gives itself that address when nobody hands one out.
+- `Public` is the most closed Windows profile. Remote Desktop still works: its firewall rules only accept the tailnet (section 3).
+
+From the Mac:
+
+```bash
+nc -vz -G 5 k12-lab 3389
+```
+
+Expected: `Connection to k12-lab port 3389 [tcp/ms-wbt-server] succeeded!`
+
+Power cut, tested on 2026-12-26: router unplugged for 10 seconds, then plugged back in without touching its power button. It started by itself, and the `nc` check above succeeded again. k12-lab starts by itself too (Auto Power On, section 0).
+
+Wrong notes from 2026-12-26:
+
+- Connection test failed: SIM ready, signal 100%, but IP address `0.0.0.0`. Fixed by activating the SIM in the Orange app (Mobile → Multi-SIM Internet → "Activer une carte SIM récemment reçue", activate a recently received SIM card), then restarting the router. The `Orange_fr` profile was already selected: which of the two was decisive was not tested.
+- The fields of the built-in profile cannot be edited (greyed out): create a new profile instead.
+- A profile name with a space is refused: error `89504`, "La valeur ne doit pas contenir de guillemets simples, de guillemets ni d'espaces" (the value must not contain quotes or spaces). Use `_`.
+- While the router had no Internet, the Mac on its Wi-Fi had no Internet either: normal. The admin page still answered, by IP address.
 
 ## 8. Virtualisation: VirtualBox
 
@@ -426,5 +463,12 @@ Get-NetFirewallRule -Group "@FirewallAPI.dll,-28752" | Get-NetFirewallAddressFil
 Get-NetFirewallRule -Group "@FirewallAPI.dll,-28752" | Get-NetFirewallInterfaceFilter | Format-Table InterfaceAlias
 ```
 
-4. 4G router and Ethernet cable, then `nc -vz -G 5 k12-lab 3389` from the Mac.
-5. Read back the VirtualBox host key (File → Preferences → Input) and write it in section 8.6.
+4. Morning after the first night in Lyon (2026-12-27): `nc` from the Mac, then the sleep events of the night, expected without any `42` or `506`:
+
+```powershell
+Get-WinEvent -FilterHashtable @{LogName='System'; Id=41,42,107,506,507,6008} -MaxEvents 20
+```
+
+5. Proposed: write the sleep settings changed on 2026-12-24 and 26 for OpenClassrooms into section 4, from its journal.
+6. Router Wi-Fi security: WPA2/WPA3 mixed mode, if every device accepts it.
+7. Read back the VirtualBox host key (File → Preferences → Input) and write it in section 8.6.

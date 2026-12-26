@@ -9,14 +9,15 @@ Il fait tourner les labos que le Mac ne peut pas faire tourner (son processeur e
 flowchart LR
     M["Mac<br/>Windows App"] -->|"Bureau à distance, port 3389<br/>dans le tailnet seulement"| T(("Tailscale<br/>tunnel chiffré"))
     T --> K["k12-lab<br/>100.96.99.117"]
-    K -->|"Internet aujourd'hui"| P["partage de connexion<br/>du téléphone, provisoire"]
-    K -.->|"prévu"| R["routeur 4G<br/>câble Ethernet"]
+    K -->|"Ethernet, LAN 1"| R["routeur 4G<br/>TP-Link Archer MR600"]
+    R -->|"4G, Multi-SIM Orange"| I["Internet<br/>adresse partagée (CGNAT)"]
 ```
 
 ## Conventions
 
 - **Où :** "Mac" désigne mon onglet Terminal ; "PC" veut dire PowerShell **en administrateur** dans la session Bureau à distance. Pour l'ouvrir : `Start-Process wt -Verb RunAs`, ou recherche Windows → `terminal` → `Ctrl + Maj + Entrée`. La barre de titre affiche alors "Administrateur".
 - **Ni écran ni clavier :** depuis le 2026-12-13, tout passe par le Bureau à distance depuis le Mac. Un écran et un clavier ne servent plus que pour le BIOS.
+- **Taper depuis le Mac :** Windows App en mode clavier Unicode (`Control + Commande + U`) envoie les caractères tapés sur le Mac : `|` se tape `Option + Maj + L`, comme sur le Mac. Le mode scancode (`Control + Commande + K`) envoie la position des touches, lue avec la disposition du clavier de PC. Si PowerShell ne reçoit plus rien en mode Unicode, revenir en scancode ([Microsoft](https://learn.microsoft.com/fr-fr/windows-app/input-keyboard-mouse-touch-pen)).
 - **Un secret ne s'affiche jamais à l'écran :** la clé de récupération BitLocker part directement dans le presse-papiers (`Set-Clipboard`), puis dans l'app Mots de passe.
 - **Chaque changement a sa vérification.** Pas de vérification, pas de changement.
 
@@ -35,6 +36,7 @@ Ce qui a été vérifié le 2026-12-13 :
 | TPM | Microsoft Pluton |
 | Compte | `victor`, compte local, administrateur |
 | Adresse Tailscale | `100.96.99.117` (nom MagicDNS : `k12-lab`) |
+| Réseau | Ethernet sur un routeur 4G, à Lyon depuis le 2026-12-26 ([section 7](#7-réseau)) |
 | Virtualisation | VirtualBox 7.2.24 + Extension Pack, réseau NAT `NatNetwork10` ([section 8](#8-virtualisation--virtualbox), [ADR-0006](../adr/0006-k12-lab-virtualization.fr.md)) |
 | Secours | écran et clavier (BIOS : `Échap`) ; clé de récupération BitLocker dans l'app Mots de passe |
 
@@ -243,9 +245,44 @@ Attendu : `FullyEncrypted`, `On`, `{RecoveryPassword, Tpm}`. La méthode de chif
 
 ## 7. Réseau
 
-- **Aujourd'hui :** le partage de connexion de mon téléphone, une solution provisoire.
+Depuis le 2026-12-26, à Lyon :
+
+- **Internet :** un routeur 4G, TP-Link Archer MR600 v5.0 (micrologiciel 1.5.0), avec une carte Multi-SIM Internet d'Orange : une deuxième SIM qui partage les données de mon forfait mobile. k12-lab est sur un câble Ethernet, dans la prise **LAN 1**. Jamais dans LAN/WAN : cette prise est réglée en WAN et attend une box.
+- **Page d'administration du routeur :** `http://192.168.1.1` (ou `http://tplinkmodem.net`), depuis le réseau local seulement. Mot de passe d'administration généré dans le presse-papiers et rangé dans l'app Mots de passe. TP-Link Cloud n'est pas utilisé : Tailscale donne déjà l'accès à distance.
+- **Profil de données mobiles :** le profil fourni "Orange World" est en lecture seule. Créé dans Paramètres avancés → Réseau → Internet → Créer un profil : `Orange_fr`, APN `orange.fr`, nom d'utilisateur et mot de passe `orange` / `orange` (valeurs publiques d'Orange, pas des secrets), PAP/CHAP, IPv4 et IPv6. Puis choisi sur la même page, données mobiles activées.
+- **Wi-Fi du routeur :** un seul nom pour le 2,4 et le 5 GHz. Le Mac s'y connecte en 5 GHz (canal 36, 80 MHz : Option + clic sur l'icône Wi-Fi). Le Mac utilise aussi ce Wi-Fi ; le partage de connexion du téléphone ne sert plus.
+- **Adresse partagée :** Orange donne au routeur une adresse privée (`10.x.x.x`), partagée par de nombreux abonnés (NAT à l'échelle de l'opérateur, CGNAT). Rien sur Internet ne peut joindre k12-lab directement ; l'accès à distance passe par Tailscale seulement.
 - **Écarté :** le Wi-Fi de la résidence. Son portail captif demande de se reconnecter au moins une fois par semaine : le PC sortirait du tailnet. Un portail captif intercepte aussi le HTTPS ("Non sécurisé") : ne jamais y taper de mot de passe.
-- **Prévu (décembre 2026) :** un routeur 4G (TP-Link Archer MR600) avec sa propre carte SIM de données, et k12-lab sur un câble Ethernet.
+
+Vérifications (un PowerShell normal suffit, ces commandes ne font que lire) :
+
+```powershell
+Get-NetAdapter | Select-Object Name, Status, LinkSpeed
+Get-NetIPConfiguration | Select-Object InterfaceAlias, IPv4Address, IPv4DefaultGateway
+Get-NetConnectionProfile | Select-Object InterfaceAlias, NetworkCategory, IPv4Connectivity
+```
+
+Attendu le 2026-12-26 : `Ethernet 4` `Up` à `1 Gbps`, `192.168.1.100`, une passerelle par défaut, catégorie `Public`, `Internet` ; `Tailscale` `Up`, `100.96.99.117`, `Private` ; `Wi-Fi 2` `Disconnected`.
+
+- `Ethernet 6` (`192.168.56.1`) est la carte "hôte seul" de VirtualBox, pas une prise. `Ethernet 5` (`169.254.x.x`) n'a pas de câble : Windows se donne cette adresse quand personne ne lui en attribue.
+- `Public` est le profil le plus fermé de Windows. Le Bureau à distance marche quand même : ses règles de pare-feu n'acceptent que le tailnet (section 3).
+
+Depuis le Mac :
+
+```bash
+nc -vz -G 5 k12-lab 3389
+```
+
+Attendu : `Connection to k12-lab port 3389 [tcp/ms-wbt-server] succeeded!` (connexion réussie).
+
+Coupure de courant, testée le 2026-12-26 : routeur débranché 10 secondes, puis rebranché sans toucher à son bouton marche. Il a redémarré seul, et la vérification `nc` ci-dessus a de nouveau réussi. k12-lab redémarre seul aussi (Auto Power On, section 0).
+
+Fausses notes du 2026-12-26 :
+
+- Test de connexion en échec : SIM prête, signal à 100 %, mais adresse IP `0.0.0.0`. Réglé en activant la SIM dans l'app Orange (Mobile → Multi-SIM Internet → "Activer une carte SIM récemment reçue"), puis en redémarrant le routeur. Le profil `Orange_fr` était déjà choisi : lequel des deux a été décisif n'a pas été testé.
+- Les champs du profil fourni ne se modifient pas (grisés) : créer un nouveau profil.
+- Un nom de profil avec un espace est refusé : erreur `89504`, "La valeur ne doit pas contenir de guillemets simples, de guillemets ni d'espaces". Utiliser `_`.
+- Tant que le routeur n'avait pas Internet, le Mac sur son Wi-Fi n'en avait pas non plus : normal. La page d'administration répondait quand même, par son adresse IP.
 
 ## 8. Virtualisation : VirtualBox
 
@@ -426,5 +463,12 @@ Get-NetFirewallRule -Group "@FirewallAPI.dll,-28752" | Get-NetFirewallAddressFil
 Get-NetFirewallRule -Group "@FirewallAPI.dll,-28752" | Get-NetFirewallInterfaceFilter | Format-Table InterfaceAlias
 ```
 
-4. Routeur 4G et câble Ethernet, puis `nc -vz -G 5 k12-lab 3389` depuis le Mac.
-5. Relire la touche hôte de VirtualBox (Fichier → Paramètres → Entrée) et la noter dans la section 8.6.
+4. Le matin après la première nuit à Lyon (2026-12-27) : `nc` depuis le Mac, puis les événements de veille de la nuit, attendus sans aucun `42` ni `506` :
+
+```powershell
+Get-WinEvent -FilterHashtable @{LogName='System'; Id=41,42,107,506,507,6008} -MaxEvents 20
+```
+
+5. Proposé : écrire dans la section 4 les réglages de veille changés les 2026-12-24 et 26 pour OpenClassrooms, d'après son journal.
+6. Sécurité du Wi-Fi du routeur : mode mixte WPA2/WPA3, si tous les appareils l'acceptent.
+7. Relire la touche hôte de VirtualBox (Fichier → Paramètres → Entrée) et la noter dans la section 8.6.
