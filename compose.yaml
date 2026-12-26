@@ -1,19 +1,20 @@
 services:                                          # services : les conteneurs du projet
   uptime-kuma:                                     # nom du service (et nom DNS sur le réseau Docker)
-    image: louislam/uptime-kuma:2                  # image officielle, version majeure 2 (épinglée, jamais « latest »)
+    image: louislam/uptime-kuma:2                  # image officielle, version majeure 2 (épinglée, jamais "latest")
     restart: unless-stopped                        # restart (redémarrer) automatiquement, sauf si tu l'arrêtes toi-même
     volumes:
       - uptime-kuma-data:/app/data                 # volume (stockage persistant) : les données survivent à la recréation
-    # plus de « ports » : Uptime Kuma n'est joignable que via Nginx, sur le réseau Docker privé
+    # plus de "ports" : Uptime Kuma n'est joignable que via Nginx, sur le réseau Docker privé
 
-  nginx:                                           # nginx : le reverse proxy (serveur d'entrée unique, le « portier »)
+  nginx:                                           # nginx : le reverse proxy (serveur d'entrée unique, le "portier")
     image: nginx:1.30                              # image officielle de Nginx, branche stable 1.30 (épinglée)
     restart: unless-stopped                        # restart (redémarrer) automatiquement, sauf arrêt manuel
     ports:
-      - "127.0.0.1:8080:80"                        # IP:port_Mac:port_conteneur — exposé SEULEMENT sur ton Mac (souviens-toi du défi 4)
+      - "127.0.0.1:8080:8080"                      # IP:port_Mac:port_conteneur — porte privée 8080 des deux côtés ; le 80 du conteneur est gardé pour le site public du VPS (ADR-0007)
     volumes:
-      - ./proxy/nginx.conf:/etc/nginx/conf.d/default.conf:ro  # bind mount (montage d'un fichier du Mac) ; ro = read-only (lecture seule)
-      # plus de volumes caddy-data et caddy-config : Nginx n'en a pas besoin (HTTPS à l'étape VPS)
+      - ./proxy/nginx.conf:/etc/nginx/nginx.conf:ro                    # fichier principal : charge le module ACME ; ro = read-only (lecture seule)
+      - ./proxy/conf.d/default.conf:/etc/nginx/conf.d/default.conf:ro  # site privé d'Uptime Kuma, port 8080 ; bind mount (montage d'un fichier du Mac)
+      # plus de volumes caddy-data et caddy-config : Nginx n'en a pas besoin (HTTPS sur le VPS : compose.prod.yaml, ADR-0007)
     depends_on:                                    # depends_on (dépend de) : l'ordre de démarrage
       - uptime-kuma                                # démarre Uptime Kuma avant Nginx
 
