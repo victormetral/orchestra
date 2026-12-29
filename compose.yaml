@@ -1,3 +1,9 @@
+# ==========================================================
+#  compose.yaml : les services d'Orchestra, partout (Mac et VPS)
+#  Uptime Kuma derrière Nginx ; le VPS ajoute compose.prod.yaml,
+#  la répétition du HTTPS ajoute compose.pebble.yaml (ADR-0007)
+# ==========================================================
+
 services:                                          # services : les conteneurs du projet
   uptime-kuma:                                     # nom du service (et nom DNS sur le réseau Docker)
     image: louislam/uptime-kuma:2                  # image officielle, version majeure 2 (épinglée, jamais "latest")
