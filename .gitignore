@@ -13,3 +13,6 @@
 # Logs and local backups (backups can contain data)
 *.log
 backups/
+
+# Pebble test authority, copied out of its image for the HTTPS rehearsal (ADR-0007)
+.pebble/

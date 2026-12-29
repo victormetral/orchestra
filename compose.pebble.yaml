@@ -1,0 +1,31 @@
+# ==========================================================
+#  compose.pebble.yaml : la répétition du HTTPS, sur le Mac seulement
+#  Pebble remplace Let's Encrypt ; s'ajoute à compose.yaml et à
+#  compose.prod.yaml (ADR-0007)
+# ==========================================================
+
+services:                                          # services : ce fichier complète les deux autres
+  pebble:                                          # pebble : le serveur ACME de test de Let's Encrypt
+    image: ghcr.io/letsencrypt/pebble:2.10.3       # image officielle, version épinglée (jamais "latest")
+    command: -config /test/config/pebble-config.json  # lit notre réglage au lieu du sien
+    environment:
+      PEBBLE_VA_NOSLEEP: "1"                       # valide les défis tout de suite, sans pause au hasard
+      PEBBLE_WFE_NONCEREJECT: "0"                  # ne rejette aucun jeton au hasard (Pebble le fait par défaut pour éprouver les clients)
+    volumes:
+      - ./proxy/acme/pebble-config.json:/test/config/pebble-config.json:ro  # httpPort 80 : Pebble vérifie les défis sur le port 80 de Nginx
+
+  nginx:                                           # le même service nginx, réglé pour la répétition
+    ports: !override                               # !override (remplacer) : cette liste remplace celle des autres fichiers
+      - "127.0.0.1:8080:8080"                      # seul Uptime Kuma reste publié ; 80 et 443 restent dans le réseau Docker
+    volumes:
+      - ./proxy/acme/pebble.conf:/etc/nginx/conf.d/issuer.conf:ro    # même chemin que l'émetteur du VPS : il le remplace
+      - ./.pebble/pebble.minica.pem:/etc/nginx/pebble.minica.pem:ro  # autorité de test de Pebble, copiée hors de l'image (dossier ignoré par Git)
+    networks:
+      default:
+        aliases:                                   # aliases (autres noms) : sur le réseau Docker, les noms publics désignent Nginx
+          - victormetral.dev
+          - www.victormetral.dev
+          - financepilot.victormetral.dev
+    depends_on:                                    # depends_on (dépend de) : l'ordre de démarrage
+      - uptime-kuma                                # repris de compose.yaml
+      - pebble                                     # Pebble avant Nginx : pas d'attente d'une minute au premier essai
