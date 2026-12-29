@@ -43,9 +43,9 @@ Observability starts early: Uptime Kuma runs from phase 1, and Prometheus, Grafa
 
 | Service | Role | Status |
 |---|---|---|
-| Nginx | Reverse proxy: the single entry point, forwards requests to each service | ✅ Running locally and on the VPS (not public yet) |
-| Uptime Kuma | Availability monitoring and alerts — monitoring comes before applications | ✅ Running locally and on the VPS (behind Nginx, SQLite) |
-| FinancePilot | My CDA project, a personal finance app (Angular, NestJS, PostgreSQL), deployed automatically by GitHub Actions ([ADR-0004](docs/adr/0004-orchestra-hosts-financepilot.md)) | ⏳ Planned (December 2026) |
+| Nginx | Reverse proxy: the single entry point, forwards requests to each service | ✅ Running locally and on the VPS, public over HTTPS at [victormetral.dev](https://victormetral.dev) (Let's Encrypt certificates renewed automatically) |
+| Uptime Kuma | Availability monitoring and alerts — monitoring comes before applications | ✅ Running locally and on the VPS (behind Nginx, SQLite, reached through an SSH tunnel); certificate-expiry alerts by e-mail |
+| FinancePilot | My CDA project, a personal finance app (Angular, NestJS, PostgreSQL), deployed automatically by GitHub Actions ([ADR-0004](docs/adr/0004-orchestra-hosts-financepilot.md)) | 🔵 Waiting page live at [financepilot.victormetral.dev](https://financepilot.victormetral.dev); application planned for January 2027 |
 | Observability | Prometheus (metrics), Loki and Alloy (logs), Grafana (dashboards), bound to `127.0.0.1` | ⏳ Planned (January 2027) |
 | Conservatoire polyglotte | My multi-language application ([polyglotte](https://github.com/victormetral/polyglotte)) | ⏳ Planned |
 
@@ -81,7 +81,7 @@ See [JOURNAL.md](JOURNAL.md) — one line per working session.
 
 ## Working rules
 
-- Small steps: about **30 minutes a day**, one brick per session.
+- Small steps: **one brick per session**.
 - Everything is **versioned and documented**: one branch and one pull request per task, a commit and a push after each finished brick, merged within one or two days.
 - **Security first**: no secrets in Git, no disabled TLS checks, least privilege.
 - **Pinned versions**: Docker images pinned to a version (never `latest`), GitHub Actions pinned to a full commit SHA.
