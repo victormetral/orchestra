@@ -11,6 +11,7 @@ flowchart LR
     A["0-3 · Nov 18-19<br/>access, SSH, upgrade, ufw"] --> B["4-6 · Nov 19-23<br/>updates, Docker, deploy"]
     B --> C["7-8 · Dec 4-5<br/>snapshot, reboot"]
     C --> D["9-10 · Dec 5-9<br/>DNS, Orchestra"]
+    D --> E["11-12 · Dec 11-29<br/>HTTPS, expiry alerts"]
 ```
 
 ## Conventions
@@ -575,7 +576,7 @@ Never click "Restaurer" in the zone history: it brings back an older zone and re
 ## 10. Deploy Orchestra on the VPS
 
 Done on 2026-12-09. Orchestra runs from `/srv/orchestra`, owned by `debian`.
-Nginx is published on `127.0.0.1:8080` only: nothing is reachable from the Internet yet (ports 80/443 and HTTPS come next).
+Nginx is published on `127.0.0.1:8080` only: nothing was reachable from the Internet at that step (ports 80/443 and HTTPS: section 11).
 
 ```mermaid
 flowchart LR
@@ -650,9 +651,206 @@ Only through the tunnel: the first visitor creates the administrator account.
 2. Administrator account: on the Mac, `openssl rand -base64 18 | pbcopy`, paste the password twice, then store it in the Passwords app ("Uptime Kuma VPS"). It is never shown on screen.
 3. Check: an empty dashboard (the local Uptime Kuma already has its monitors).
 
-## Next (Sprint 3)
+## 11. HTTPS: ports 80/443 and the public site
+
+Ports opened on 2026-12-11; HTTPS live on 2026-12-29 ([ADR-0007](../adr/0007-https-acme-pebble.md)).
+Nginx's ACME module asks Let's Encrypt for the certificates itself (HTTP-01 challenge on port 80) and renews them on its own; the state (account key, certificates) lives in the named volume `acme-state`.
+
+```mermaid
+flowchart LR
+    I["Internet"] -->|"80/tcp"| N["nginx<br/>301 to HTTPS<br/>+ ACME challenges"]
+    I -->|"443/tcp"| N
+    LE["Let's Encrypt"] -->|"HTTP-01: GET /.well-known/acme-challenge/"| N
+    N -->|"certificates"| V[("volume acme-state")]
+    B["Mac<br/>tunnel localhost:18080"] -->|"127.0.0.1:8080"| N
+```
+
+Order followed: Pebble rehearsal on the Mac → Let's Encrypt **staging** on the VPS → Let's Encrypt **production**.
+Staging certificates are not trusted by browsers, but staging allows mistakes: production limits failed validations and certificates per name ([Let's Encrypt rate limits](https://letsencrypt.org/docs/rate-limits/)).
+
+### 11.1 Open ports 80 and 443 (2026-12-11)
+
+VPS:
+
+```bash
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+sudo ufw status verbose
+```
+
+Expected: `80/tcp` and `443/tcp` `ALLOW IN Anywhere`, each once more with `(v6)`, next to `22/tcp`.
+
+Mac — check from the outside, before any service listens:
+
+```bash
+nc -vz -G 5 victormetral.dev 80
+echo "--- test 2 ---"
+nc -vz -G 5 victormetral.dev 443
+```
+
+Expected: `Connection refused` for both: the firewall lets the packet through and nobody answers yet.
+A port still closed by ufw gives `timed out` instead.
+
+Docker publishes ports through its own firewall rules, ahead of ufw (section 10.3): for the Docker containers these two ufw rules only write the intent down; they matter for any service started outside Docker.
+
+### 11.2 Let Compose add the VPS file on its own
+
+Decided on 2026-12-29: a `.env` file in `/srv/orchestra` sets `COMPOSE_FILE`, so every `docker compose` command reads both files without `-f compose.yaml -f compose.prod.yaml`.
+It is ignored by Git (`.gitignore`), holds no secret, and is read from the project directory even under `sudo`.
+An `export COMPOSE_FILE=…` in the shell would not survive `sudo`, which resets the environment.
+
+VPS:
+
+```bash
+cd /srv/orchestra
+echo "COMPOSE_FILE=compose.yaml:compose.prod.yaml" > .env
+ls -l .env
+```
+
+Expected: one file of 44 bytes, owned by `debian`.
+The separator between the two files is `:` on Linux ([Docker](https://docs.docker.com/compose/how-tos/environment-variables/envvars/#compose_file)).
+
+### 11.3 Start with Let's Encrypt staging
+
+After PR #23, `compose.prod.yaml` mounted `proxy/acme/letsencrypt-staging.conf` as the issuer.
+
+VPS:
+
+```bash
+cd /srv/orchestra
+git pull
+sudo docker compose up -d
+sudo docker compose logs --tail=30 nginx
+sudo ss -tlnp | grep -E ':(80|443) '
+```
+
+Expected: no `[emerg]` or `error` line in the logs, and ports 80 and 443 listening in IPv4 and IPv6 (`docker-proxy`).
+
+Wrong note: `grep :80` without the space also matched `127.0.0.1:8080`. The space after the port number keeps only 80 and 443.
+
+Mac — check (wait about 20 seconds after `up -d`):
+
+```bash
+curl -sSI http://victormetral.dev
+echo "--- test 2 ---"
+curl -sS https://victormetral.dev
+echo "--- test 3 ---"
+openssl s_client -connect victormetral.dev:443 -servername victormetral.dev </dev/null 2>/dev/null | openssl x509 -noout -issuer -dates
+```
+
+Expected on 2026-12-29:
+
+- `HTTP/1.1 301 Moved Permanently` and `Location: https://victormetral.dev/`;
+- `curl: (60) SSL certificate problem: unable to get local issuer certificate`: normal, the staging root is not trusted, and TLS checks are never turned off to get past it;
+- issuer `(STAGING) Baloney Bulgur YE2` (`(STAGING) Artificial Amaranth YE1` for `financepilot`), valid 64 days, from 2026-12-29 to 2027-03-03.
+
+Wrong note: a test run a few seconds too early answered `tlsv1 alert internal error`: the certificate was not issued yet. Wait, then run it again.
+
+### 11.4 Switch to Let's Encrypt production
+
+One line changes in `compose.prod.yaml`: the issuer file mounted as `/etc/nginx/conf.d/issuer.conf` becomes `proxy/acme/letsencrypt.conf` (PR #24).
+Staging and production keep separate state directories inside the volume, so production starts with a new account and new certificates.
+
+VPS:
+
+```bash
+cd /srv/orchestra
+git pull
+sudo docker compose up -d
+sudo docker compose logs --tail=30 nginx
+```
+
+Expected: `git pull` brings `compose.prod.yaml`, `up -d` recreates `nginx` only (`uptime-kuma` stays `Running`), no `[emerg]` or `error` line.
+
+Mac — check:
+
+```bash
+curl -sS https://victormetral.dev
+echo "--- test 2 ---"
+curl -sS https://www.victormetral.dev
+echo "--- test 3 ---"
+curl -sS https://financepilot.victormetral.dev
+echo "--- test 4 ---"
+openssl s_client -connect victormetral.dev:443 -servername victormetral.dev </dev/null 2>/dev/null | openssl x509 -noout -issuer -subject -dates
+```
+
+Expected on 2026-12-29: `Orchestra`, `Orchestra`, `FinancePilot: coming soon`, then `issuer= /C=US/O=Let's Encrypt/CN=YE1`, `subject= /CN=victormetral.dev`, `notBefore=Dec 29 13:29:17 2026 GMT` and `notAfter=Mar 29 13:29:16 2027 GMT` (90 days; the Mac's `openssl` is LibreSSL, hence the `/C=…/O=…` format).
+
+### 11.5 What the logs show next
+
+- Within seconds of issuance, bots ask for the new names: certificates are published in the public Certificate Transparency logs, which scanners read.
+- `400` lines on port 80 are TLS bytes sent to the plain HTTP port: noise, not an attack on Orchestra.
+- Every client shows up as `172.18.0.1` when it comes over IPv6: `docker-proxy` relays IPv6 connections from inside the Docker network and hides the real address. To fix before fail2ban (section 13), which needs real addresses.
+
+## 12. Certificate-expiry alerts by e-mail
+
+Done on 2026-12-29. Let's Encrypt no longer sends expiry e-mails: Uptime Kuma is the only alarm if a renewal fails.
+
+```mermaid
+flowchart LR
+    U["VPS · Uptime Kuma<br/>2 HTTPS monitors"] -->|"SMTP 587, STARTTLS<br/>SMTP key"| R["Brevo<br/>smtp-relay.brevo.com"]
+    R -->|"DKIM-signed<br/>alerts.victormetral.dev"| G["Gmail"]
+    G -.->|"checks DKIM and DMARC"| D["DNS<br/>docs/dns.md"]
+```
+
+Choices:
+
+- **E-mail through Brevo**, not Gmail with an app password: a Brevo SMTP key can only send mail, while a Google app password opens the whole Google account. Brevo is also FinancePilot's planned mail service.
+- **Sender domain `alerts.victormetral.dev`**: the apex keeps OVHcloud's mail records untouched, and alerts keep their own reputation. FinancePilot will get its own subdomain.
+- **Records added by hand**, not with Brevo's automatic setup: that one would give Brevo write access to the whole zone, including the records that point to the VPS.
+
+### 12.1 Brevo: account, domain, key
+
+Brevo console:
+
+1. Free plan, no credit card; cookies refused; Brevo's promotional e-mails refused.
+2. "Expéditeurs, domaines et IP dédiées" → "Domaines" → "Ajouter un domaine": `alerts.victormetral.dev`; branded subdomain skipped (no links in alerts); "Enregistrements DNS individuels" + "Manuelle".
+3. Add the four records shown by Brevo in the OVHcloud zone ([docs/dns.md](../dns.md)), then "Vérifier les enregistrements" (four green lines) and "Authentifier le domaine".
+4. "SMTP et API" → "Générer une clé SMTP", named `uptime-kuma-vps`, no expiry date: an expired key would stop the alerts silently. The key goes straight into the Passwords app ("Brevo SMTP — uptime-kuma-vps"), never on a shared screen or in a chat.
+5. "Sécurité" → "IPs autorisées": `159.173.142.72` and `2001:41d0:305:2100::1:9c19`. Brevo then blocks SMTP and API keys used from any other address.
+
+Docker replaces the container's address (`172.18.x.x`) with the VPS address on the way out (NAT): Brevo sees `159.173.142.72`.
+The Mac cannot send with this key: tests go through Uptime Kuma.
+
+### 12.2 Uptime Kuma: notification and monitors
+
+Through the tunnel (section 10.4), "Paramètres" → "Notifications" → "Créer une notification":
+
+| Field | Value |
+|---|---|
+| Type | Courriel (SMTP) |
+| Name | `Brevo - alertes Orchestra` |
+| Host / port | `smtp-relay.brevo.com` / `587` |
+| Security | "Aucun / STARTTLS (25, 587)"; "Ignorer les erreurs TLS" unchecked |
+| User name | the SMTP login shown on Brevo's "SMTP et API" page |
+| Password | the SMTP key, pasted from the Passwords app |
+| From | `"Orchestra" <uptime@alerts.victormetral.dev>` |
+| To | my Gmail address |
+| Enabled by default | checked: every new monitor uses it |
+
+"Tester" first, then "Sauvegarder".
+The expiry thresholds live in "Paramètres" → "Notifications" → "Expiration du certificat TLS": 7, 14 and 21 days, Uptime Kuma's defaults.
+
+Monitors ("Ajouter une nouvelle sonde"), type HTTP(s), every 60 seconds:
+
+- `Orchestra - victormetral.dev`: `https://victormetral.dev`;
+- `FinancePilot - page d'attente`: `https://financepilot.victormetral.dev`;
+- for both, "Notification d'expiration du certificat" checked, "Notification d'expiration du nom de domaine" left checked (default), "Ignorer les erreurs liées au certificat SSL/TLS" unchecked.
+
+Expected on 2026-12-29: both `En ligne`, `200 - OK`, certificate expiry 2027-03-29 (89 days), domain expiry 2027-11-23.
+
+### 12.3 Check the e-mail itself
+
+The test e-mail arrived in the inbox, not in spam. Gmail → `⋮` → "Afficher l'original":
+
+- `SPF: PASS` with Brevo's sending address: SPF checks the bounce address, which belongs to Brevo;
+- `DKIM: 'PASS' avec le domaine alerts.victormetral.dev`: the signature matches the key published in the DNS;
+- `DMARC: 'PASS'`: the signing domain matches the visible sender, which is what DMARC requires.
+
+Limit: Uptime Kuma runs on the VPS it watches. If the whole VPS goes down, nobody is warned; availability will need an outside monitor (observability, Sprint 6).
+
+## Next
 
 Written step by step, as the work is done:
 
-- Section 11: ports 80/443 and HTTPS
-- Section 12: fail2ban
+- Section 13: fail2ban, after giving Docker the real IPv6 client addresses

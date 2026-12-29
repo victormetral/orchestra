@@ -43,9 +43,9 @@ L'observabilité commence tôt : Uptime Kuma tourne dès la phase 1, et Promethe
 
 | Service | Rôle | Statut |
 |---|---|---|
-| Nginx | Reverse proxy : le point d'entrée unique, qui transmet les requêtes à chaque service | ✅ En marche en local et sur le VPS (pas encore public) |
-| Uptime Kuma | Surveillance de disponibilité et alertes — la surveillance passe avant les applications | ✅ En marche en local et sur le VPS (derrière Nginx, SQLite) |
-| FinancePilot | Mon projet CDA, une application de finances personnelles (Angular, NestJS, PostgreSQL), déployée automatiquement par GitHub Actions ([ADR-0004](docs/adr/0004-orchestra-hosts-financepilot.fr.md)) | ⏳ Prévu (décembre 2026) |
+| Nginx | Reverse proxy : le point d'entrée unique, qui transmet les requêtes à chaque service | ✅ En marche en local et sur le VPS, public en HTTPS sur [victormetral.dev](https://victormetral.dev) (certificats Let's Encrypt renouvelés automatiquement) |
+| Uptime Kuma | Surveillance de disponibilité et alertes — la surveillance passe avant les applications | ✅ En marche en local et sur le VPS (derrière Nginx, SQLite, joint par un tunnel SSH) ; alertes d'expiration des certificats par e-mail |
+| FinancePilot | Mon projet CDA, une application de finances personnelles (Angular, NestJS, PostgreSQL), déployée automatiquement par GitHub Actions ([ADR-0004](docs/adr/0004-orchestra-hosts-financepilot.fr.md)) | 🔵 Page d'attente en ligne sur [financepilot.victormetral.dev](https://financepilot.victormetral.dev) ; application prévue en janvier 2027 |
 | Observabilité | Prometheus (métriques), Loki et Alloy (journaux), Grafana (tableaux de bord), liés à `127.0.0.1` | ⏳ Prévu (janvier 2027) |
 | Conservatoire polyglotte | Mon application multi-langages ([polyglotte](https://github.com/victormetral/polyglotte)) | ⏳ Prévu |
 
@@ -81,7 +81,7 @@ Voir [JOURNAL.fr.md](JOURNAL.fr.md) — une ligne par séance de travail.
 
 ## Règles de travail
 
-- Petits pas : environ **30 minutes par jour**, une brique par séance.
+- Petits pas : **une brique par séance**.
 - Tout est **versionné et documenté** : une branche et une pull request par tâche, un commit et un push après chaque brique terminée, fusion sous un ou deux jours.
 - **La sécurité d'abord** : aucun secret dans Git, aucune vérification TLS désactivée, moindre privilège.
 - **Versions épinglées** : images Docker épinglées à une version (jamais `latest`), GitHub Actions épinglées par le SHA complet d'un commit.
