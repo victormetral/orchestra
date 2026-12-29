@@ -1,7 +1,7 @@
 # ==========================================================
 #  compose.prod.yaml : la surcharge du VPS, le site public en HTTPS
-#  S'ajoute à compose.yaml, jamais seule (ADR-0007) :
-#  sudo docker compose -f compose.yaml -f compose.prod.yaml up -d
+#  S'ajoute à compose.yaml, jamais seule (ADR-0007) ; sur le VPS,
+#  le fichier .env (COMPOSE_FILE) l'ajoute à chaque commande
 # ==========================================================
 
 services:                                          # services : ce fichier complète ceux de compose.yaml
@@ -11,7 +11,7 @@ services:                                          # services : ce fichier compl
       - "443:443"                                  # port 443 public : le site en HTTPS
     volumes:
       - ./proxy/conf.d/public.conf:/etc/nginx/conf.d/public.conf:ro             # site public : Orchestra et page d'attente de FinancePilot
-      - ./proxy/acme/letsencrypt-staging.conf:/etc/nginx/conf.d/issuer.conf:ro  # émetteur : la pré-production d'abord, puis letsencrypt.conf
+      - ./proxy/acme/letsencrypt.conf:/etc/nginx/conf.d/issuer.conf:ro          # émetteur : Let's Encrypt production (la pré-production a été testée le 29/12)
       - acme-state:/var/cache/nginx/acme                                        # état ACME (clé du compte, certificats) : survit à la recréation du conteneur
 
 volumes:                                           # volumes : déclaration des volumes nommés
