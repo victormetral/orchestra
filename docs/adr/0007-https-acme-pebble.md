@@ -50,10 +50,10 @@ Option C, with option 1.
 
 - **Certificates:** Let's Encrypt, through Nginx's ACME module and the HTTP-01 challenge on port 80. No contact address: Let's Encrypt stopped sending expiration emails on 2025-06-04, and the public repository stays free of email addresses.
 - **Uptime Kuma stays private:** Nginx serves it on container port 8080, published on `127.0.0.1:8080` only, on the Mac and on the VPS. The SSH tunnel to the VPS stays the same.
-- **Public site:** ports 80 and 443 only on the VPS. Port 80 answers the ACME challenges and redirects everything else to HTTPS. Port 443 serves a minimal Orchestra page for `victormetral.dev` and `www.victormetral.dev`.
-- **The issuer** (which ACME server to ask) lives in its own file. The rehearsal mounts a Pebble issuer at the same path, so `public.conf` stays the same file everywhere.
+- **Public site:** ports 80 and 443 only on the VPS. Port 80 answers the ACME challenges and redirects everything else to HTTPS. Port 443 serves a minimal Orchestra page for `victormetral.dev` and `www.victormetral.dev`, and a waiting page for `financepilot.victormetral.dev`, with its own certificate, until the application is deployed.
+- **The issuer** (which ACME server to ask) lives in its own file, one per environment in `proxy/acme/`, always mounted at the same path (`/etc/nginx/conf.d/issuer.conf`). All three files use the same issuer name, `letsencrypt`, so `public.conf` stays the same file everywhere.
 - **The ACME state** (account key, certificates, private keys) lives in a named Docker volume on the VPS. It survives a recreated container, so no certificate is requested twice.
-- **Order:** Pebble rehearsal on the Mac → Let's Encrypt staging on the VPS → Let's Encrypt production. Staging and production each get their own issuer name and state directory, so a staging account is never reused in production.
+- **Order:** Pebble rehearsal on the Mac → Let's Encrypt staging on the VPS → Let's Encrypt production. Staging and production each get their own state directory, so a staging account is never reused in production. The issuer name stays the same, because `public.conf` refers to it; the state directory is what keeps the accounts apart.
 
 ```mermaid
 flowchart TB
@@ -72,6 +72,8 @@ flowchart TB
 ```
 
 Rehearsed on 2026-12-26, before this record, in a throwaway copy with Pebble 2.10.3. Pebble validated HTTP-01 for both names and issued a certificate. `https://victormetral.dev` answered with the Orchestra page, checked against Pebble's root, without turning TLS verification off. Port 80 redirected with a `301`, and the state directory held the account key and the certificate.
+
+Rehearsed again on 2026-12-29 on the Mac with the final files: Pebble issued certificates for the three names, each one answered over HTTPS, checked against Pebble's root, and port 80 redirected with a `301`.
 
 ## Consequences
 

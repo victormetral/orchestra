@@ -50,10 +50,10 @@ Option C, avec l'option 1.
 
 - **Certificats :** Let's Encrypt, par le module ACME de Nginx et le défi HTTP-01 sur le port 80. Aucune adresse de contact : Let's Encrypt n'envoie plus d'e-mails d'expiration depuis le 2025-06-04, et le dépôt public reste sans adresse e-mail.
 - **Uptime Kuma reste privé :** Nginx le sert sur le port 8080 du conteneur, publié seulement sur `127.0.0.1:8080`, sur le Mac comme sur le VPS. Le tunnel SSH vers le VPS ne change pas.
-- **Site public :** les ports 80 et 443, seulement sur le VPS. Le port 80 répond aux défis ACME et redirige tout le reste vers le HTTPS. Le port 443 sert une page Orchestra minimale pour `victormetral.dev` et `www.victormetral.dev`.
-- **L'émetteur** (le serveur ACME à qui demander) a son propre fichier. La répétition monte un émetteur Pebble au même chemin : `public.conf` reste le même fichier partout.
+- **Site public :** les ports 80 et 443, seulement sur le VPS. Le port 80 répond aux défis ACME et redirige tout le reste vers le HTTPS. Le port 443 sert une page Orchestra minimale pour `victormetral.dev` et `www.victormetral.dev`, et une page d'attente pour `financepilot.victormetral.dev`, avec son propre certificat, jusqu'au déploiement de l'application.
+- **L'émetteur** (le serveur ACME à qui demander) a son propre fichier, un par environnement dans `proxy/acme/`, toujours monté au même chemin (`/etc/nginx/conf.d/issuer.conf`). Les trois fichiers portent le même nom d'émetteur, `letsencrypt` : `public.conf` reste le même fichier partout.
 - **L'état ACME** (clé du compte, certificats, clés privées) vit dans un volume Docker nommé sur le VPS. Il survit à un conteneur recréé : aucun certificat n'est demandé deux fois.
-- **Ordre :** répétition avec Pebble sur le Mac → Let's Encrypt pré-production sur le VPS → Let's Encrypt production. La pré-production et la production ont chacune leur nom d'émetteur et leur dossier d'état : un compte de pré-production n'est jamais réutilisé en production.
+- **Ordre :** répétition avec Pebble sur le Mac → Let's Encrypt pré-production sur le VPS → Let's Encrypt production. La pré-production et la production ont chacune leur dossier d'état : un compte de pré-production n'est jamais réutilisé en production. Le nom d'émetteur reste le même, puisque `public.conf` y fait référence ; c'est le dossier d'état qui sépare les comptes.
 
 ```mermaid
 flowchart TB
@@ -72,6 +72,8 @@ flowchart TB
 ```
 
 Répété le 2026-12-26, avant cette fiche, dans une copie jetable avec Pebble 2.10.3. Pebble a validé le défi HTTP-01 pour les deux noms et délivré un certificat. `https://victormetral.dev` a répondu avec la page Orchestra, vérifiée avec la racine de Pebble, sans désactiver la vérification TLS. Le port 80 a redirigé avec un `301`, et le dossier d'état contenait la clé du compte et le certificat.
+
+Répété à nouveau le 2026-12-29 sur le Mac avec les fichiers définitifs : Pebble a délivré les certificats des trois noms, chacun a répondu en HTTPS, vérifié avec la racine de Pebble, et le port 80 a redirigé avec un `301`.
 
 ## Conséquences
 
