@@ -13,7 +13,7 @@
 Mes autres projets montrent que je sais **construire** des applications.
 Orchestra montre que je sais **les faire tourner en production** : les déployer automatiquement, les surveiller, les sécuriser, et rétablir le service quand quelque chose casse.
 
-Il grandit avec mon parcours de formation (Ada Tech School — spécialisation DevOps / Opérations et Sécurité), une petite étape documentée à la fois.
+Il grandit avec mon parcours vers la cybersécurité et l'ingénierie de l'IA (OpenClassrooms : technicien informatique, puis administrateur systèmes, réseaux et cybersécurité, puis Master Sécurité des Systèmes d'Information), une petite étape documentée à la fois.
 
 ## Environnements
 
@@ -45,7 +45,7 @@ L'observabilité commence tôt : Uptime Kuma tourne dès la phase 1, et Promethe
 |---|---|---|
 | Nginx | Reverse proxy : le point d'entrée unique, qui transmet les requêtes à chaque service | ✅ En marche en local et sur le VPS, public en HTTPS sur [victormetral.dev](https://victormetral.dev) (certificats Let's Encrypt renouvelés automatiquement) |
 | Uptime Kuma | Surveillance de disponibilité et alertes — la surveillance passe avant les applications | ✅ En marche en local et sur le VPS (derrière Nginx, SQLite, joint par un tunnel SSH) ; alertes d'expiration des certificats par e-mail |
-| FinancePilot | Mon projet CDA, une application de finances personnelles (Angular, NestJS, PostgreSQL), déployée automatiquement par GitHub Actions ([ADR-0004](docs/adr/0004-orchestra-hosts-financepilot.fr.md)) | 🔵 Page d'attente en ligne sur [financepilot.victormetral.dev](https://financepilot.victormetral.dev) ; application prévue en janvier 2027 |
+| FinancePilot | Mon application de finances personnelles (Angular, NestJS, PostgreSQL), construite avec une attention particulière à la sécurité et à l'IA, déployée automatiquement par GitHub Actions ([ADR-0004](docs/adr/0004-orchestra-hosts-financepilot.fr.md)) | 🔵 Page d'attente en ligne sur [financepilot.victormetral.dev](https://financepilot.victormetral.dev) ; application prévue en janvier 2027 |
 | Observabilité | Prometheus (métriques), Loki et Alloy (journaux), Grafana (tableaux de bord), liés à `127.0.0.1` | ⏳ Prévu (janvier 2027) |
 | Conservatoire polyglotte | Mon application multi-langages ([polyglotte](https://github.com/victormetral/polyglotte)) | ⏳ Prévu |
 
@@ -90,4 +90,4 @@ Voir [JOURNAL.fr.md](JOURNAL.fr.md) — une ligne par séance de travail.
 
 ---
 
-Auteur : **Victor Metral** — Ada Tech School, Lyon · Licence : [MIT](LICENSE)
+Auteur : **Victor Metral** — Lyon · Licence : [MIT](LICENSE)
