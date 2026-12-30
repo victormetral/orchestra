@@ -13,7 +13,7 @@
 My other projects show that I can **build** applications.
 Orchestra shows that I can **run them in production**: deploy them automatically, monitor them, secure them, and recover when something breaks.
 
-It grows with my learning path (Ada Tech School — DevOps / Operations & Security specialisation), one small, documented step at a time.
+It grows with my learning path toward cybersecurity and AI engineering (OpenClassrooms: IT technician, then systems, networks and cybersecurity administrator, then a Master's degree in information-systems security), one small, documented step at a time.
 
 ## Environments
 
@@ -45,7 +45,7 @@ Observability starts early: Uptime Kuma runs from phase 1, and Prometheus, Grafa
 |---|---|---|
 | Nginx | Reverse proxy: the single entry point, forwards requests to each service | ✅ Running locally and on the VPS, public over HTTPS at [victormetral.dev](https://victormetral.dev) (Let's Encrypt certificates renewed automatically) |
 | Uptime Kuma | Availability monitoring and alerts — monitoring comes before applications | ✅ Running locally and on the VPS (behind Nginx, SQLite, reached through an SSH tunnel); certificate-expiry alerts by e-mail |
-| FinancePilot | My CDA project, a personal finance app (Angular, NestJS, PostgreSQL), deployed automatically by GitHub Actions ([ADR-0004](docs/adr/0004-orchestra-hosts-financepilot.md)) | 🔵 Waiting page live at [financepilot.victormetral.dev](https://financepilot.victormetral.dev); application planned for January 2027 |
+| FinancePilot | My personal finance app (Angular, NestJS, PostgreSQL), built with a security and AI focus, deployed automatically by GitHub Actions ([ADR-0004](docs/adr/0004-orchestra-hosts-financepilot.md)) | 🔵 Waiting page live at [financepilot.victormetral.dev](https://financepilot.victormetral.dev); application planned for January 2027 |
 | Observability | Prometheus (metrics), Loki and Alloy (logs), Grafana (dashboards), bound to `127.0.0.1` | ⏳ Planned (January 2027) |
 | Conservatoire polyglotte | My multi-language application ([polyglotte](https://github.com/victormetral/polyglotte)) | ⏳ Planned |
 
@@ -90,4 +90,4 @@ See [JOURNAL.md](JOURNAL.md) — one line per working session.
 
 ---
 
-Author: **Victor Metral** — Ada Tech School, Lyon · License: [MIT](LICENSE)
+Author: **Victor Metral** — Lyon · License: [MIT](LICENSE)
